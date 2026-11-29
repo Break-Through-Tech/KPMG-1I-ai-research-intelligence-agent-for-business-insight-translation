@@ -1162,41 +1162,14 @@
 .takeaways li::marker {
   color: var(--blue);
 }
-.confidence-row {
+.insight-sources {
   margin-top: 20px;
   min-height: 49px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   border-top: 1px solid var(--border);
   color: var(--faint);
   font-size: 9px;
-}
-.confidence-row > div {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-.confidence-row > div:last-child strong {
-  color: var(--blue);
-  font-size: 15px;
-}
-.confidence-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--green);
-  background: var(--green-soft);
-  border-radius: 12px;
-  padding: 5px 8px;
-  font-size: 9px;
-  font-weight: 600;
-}
-.confidence-badge i {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentColor;
 }
 .evidence-heading {
   margin: 28px 0 11px;
@@ -1332,22 +1305,6 @@
   font-weight: 700;
   margin-bottom: 3px;
 }
-.expanded-details {
-  margin-top: 11px;
-  padding-top: 11px;
-  border-top: 1px dashed var(--border);
-}
-.expanded-details > div {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 9px;
-}
-.expanded-details p {
-  color: var(--faint);
-  font-size: 9px;
-  margin-top: 6px;
-}
 .paper-footer {
   min-height: 45px;
   padding: 7px 12px 7px 20px;
@@ -1362,7 +1319,6 @@
   align-items: center;
   gap: 8px;
 }
-.text-button,
 .vote-buttons button,
 .icon-text-button {
   padding: 0;
@@ -1374,12 +1330,11 @@
   gap: 4px;
   font-size: 9px;
 }
-.text-button {
-  color: var(--muted);
-}
 .vote-buttons {
   display: flex;
   gap: 5px;
+}
+.paper-compact .vote-buttons {
   padding-left: 8px;
   border-left: 1px solid var(--border);
 }
@@ -1451,26 +1406,6 @@
   line-height: 1.4;
   margin-top: 12px;
   font-size: 7px;
-}
-.coverage {
-  margin: 11px 0;
-}
-.coverage > span {
-  color: var(--muted);
-  font-size: 8px;
-}
-.coverage > div {
-  height: 4px;
-  margin-top: 5px;
-  background: var(--surface-3);
-  border-radius: 3px;
-  overflow: hidden;
-}
-.coverage i {
-  display: block;
-  height: 100%;
-  background: var(--blue);
-  border-radius: 3px;
 }
 .more-explore {
   margin-top: 25px;

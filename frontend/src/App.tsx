@@ -724,7 +724,6 @@ function PaperCard({
   openPaper: () => void;
   compact?: boolean;
 }) {
-  const [expanded, setExpanded] = useState(false);
   const [saved, setSaved] = useState(false);
   return (
     <article className={`paper-card ${compact ? "paper-compact" : ""}`}>
@@ -735,17 +734,12 @@ function PaperCard({
         <div className="paper-main">
           <div className="paper-top">
             <span className="category-badge">{paper.category}</span>
-            {paper.rank != null ? (
-              <div className="relevance">
-                <span>Rank</span>
-                <strong>#{paper.rank}</strong>
-              </div>
-            ) : (
-              <div className="relevance">
-                <span>Relevance</span>
-                <strong>{paper.relevance}%</strong>
-              </div>
-            )}
+{paper.rank != null && (
+  <div className="relevance">
+    <span>Rank</span>
+    <strong>#{paper.rank}</strong>
+  </div>
+)}
           </div>
           <h3 onClick={openPaper}>{paper.title}</h3>
           <p className="paper-meta">
@@ -759,29 +753,10 @@ function PaperCard({
             </blockquote>
           )}
           */}
-          {expanded && (
-            <div className="expanded-details">
-              <div>
-                <strong>Evidence quality</strong>
-                <span className="confidence-badge">
-                  <i /> High confidence
-                </span>
-              </div>
-              <p>
-                Evidence quality reflects methodological fit, source recency, and direct relevance
-                to the research question.
-              </p>
-            </div>
-          )}
         </div>
       </div>
       <footer className="paper-footer">
         <div>
-          {!compact && (
-            <button className="text-button" onClick={() => setExpanded(!expanded)}>
-              Advanced details <Icon name={expanded ? "down" : "chevron"} size={14} />
-            </button>
-          )}
           <VoteButtons />
         </div>
         <div>
@@ -822,7 +797,6 @@ function Results({
 }) {
   const resultPapers = papersFromResearch(data);
   const selectedSourceCount = data?.retrieved_chunks?.length ?? papers.length;
-  const topRelevance = data?.top_score != null ? Math.round(data.top_score * 100) : 92;
   const answerRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
 
@@ -918,17 +892,8 @@ function Results({
                 </li>
               </ul>
             </div>
-            <div className="confidence-row">
-              <div>
-                <span className="confidence-badge">
-                  <i /> {data?.confidence}
-                </span>
-                <span>Based on {selectedSourceCount} selected sources</span>
-              </div>
-              <div>
-                <span>Top relevance</span>
-                <strong>{topRelevance}%</strong>
-              </div>
+            <div className="insight-sources">
+              Based on {selectedSourceCount} selected sources
             </div>
           </section>
           <div className="evidence-heading">
@@ -981,17 +946,6 @@ function Results({
                 <dd>2024–25</dd>
               </div>
             </dl>
-          </div>
-          <div className="aside-card">
-            <h3>Research coverage</h3>
-            {["Enterprise relevance", "Evidence quality", "Recency"].map((x, i) => (
-              <div className="coverage" key={x}>
-                <span>{x}</span>
-                <div>
-                  <i style={{ width: `${[88, 82, 94][i]}%` }} />
-                </div>
-              </div>
-            ))}
           </div>
         </aside>
       </div>
