@@ -1140,24 +1140,32 @@
   text-decoration: underline;
 }
 .takeaways {
-  margin-left: 47px;
+  max-width: 640px;
+  margin: 18px auto;
   padding: 16px 18px;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 7px;
 }
 .takeaways h3 {
-  font-size: 10px;
+  text-align: center;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.07em;
   color: var(--navy);
+}
+.takeaways h3 span {
+  color: var(--muted);
 }
 .takeaways ul {
   margin: 10px 0 0;
   padding-left: 17px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.65;
+}
+.takeaways li + li {
+  margin-top: 4px;
 }
 .takeaways li::marker {
   color: var(--blue);
@@ -2430,8 +2438,7 @@
     padding: 20px 18px 0;
   }
   .insight-card > p,
-  .insight-answer,
-  .takeaways {
+  .insight-answer {
     margin-left: 0;
   }
   .paper-footer {
