@@ -36,7 +36,8 @@ make ingest
 This downloads the 100 papers listed in `data/corpus_ids.txt` from arXiv, splits them into chunks, embeds them and
 stores them in `qdrant_data/`. Expect:
 
-- **About an hour.** The first run also downloads the two embedding models. On a Mac, `caffeinate -i make ingest`
+- **About an hour.** The first run also downloads the two embedding models (about 550 MB) to `~/.cache/fastembed`,
+  or to `FASTEMBED_CACHE_PATH` if set in `.env`. On a Mac, `caffeinate -i make ingest`
   stops the laptop from sleeping partway.
 - **A few papers skipped** with "No HTML version on arXiv": arXiv hasn't converted them yet. Today 96 of the 100
   get stored.
@@ -124,7 +125,8 @@ models, so run `make ingest` once first.
 | The page shows no answer and the API returns **503** | The search failed: `make ingest` hasn't been run, or another process has `qdrant_data/` open. |
 | The API returns **502** | The LLM failed: Ollama isn't running, or `qwen2.5:7b` isn't pulled. |
 | The first answer is slow | The first question loads the embedding models and the LLM, and downloads the Qwen tokenizer from Hugging Face. Later questions take about a minute. |
-| `make dev` says a port is in use | Something is already on port 8000 or 5173, often an earlier `make dev`. Stop it and retry. |
+| A question pauses a few seconds before answering | Ollama unloaded the model while idle. It stays loaded for 30 minutes after each question; set `OLLAMA_KEEP_ALIVE` in `.env` (e.g. `2h`) for longer. |
+| `make dev` says a port is in use | Something is already on port 8000 or 5173, often an earlier `make dev`. Stop it and retry. If `lsof -ti :8000 \| xargs kill` doesn't free it, use `kill -9`. |
 | `make: ./venv/bin/python: No such file or directory` | The virtual environment isn't at `./venv`. Create it as in section 1, or run with `make PYTHON=python ...`. |
 
 ## Reference

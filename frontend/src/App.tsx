@@ -1556,7 +1556,6 @@ export default function App() {
   const [query, setQuery] = useState(suggestions[1]);
   const [progress, setProgress] = useState(false);
   const [researchData, setResearchData] = useState<ResearchResponse | null>(null);
-  const [threadId] = useState(() => crypto.randomUUID());
   const [previousView, setPreviousView] = useState<View>("results");
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
@@ -1571,7 +1570,9 @@ const research = async (q: string) => {
   setView("results");
 
   try {
-    const data = await runResearch(q, threadId);
+    // No thread_id: the UI has no follow-up input yet, so each question starts a new thread. Sharing one
+    // would make the backend run a qwen2.5:7b follow-up check before every question after the first.
+    const data = await runResearch(q);
     setResearchData(data);
   } catch (error) {
     console.error("Research request failed:", error);
