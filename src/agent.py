@@ -12,6 +12,7 @@ SqliteSaver in chat_memory.sqlite. Each turn keeps the question, answer, and the
 papers/passages the LLM was given. Follow-ups are planned in src/followup.py.
 """
 
+import os
 import sqlite3
 import uuid
 from collections.abc import Callable
@@ -48,7 +49,11 @@ VALIDATION_MODEL = "qwen2.5:1.5b"
 LLM_TOKENIZER = "Qwen/Qwen2.5-7B-Instruct"
 # Ollama's default context is much smaller than what qwen2.5 supports, and anything past it is silently dropped.
 LLM_CONTEXT_TOKENS = 32768
-# The local LLM reads about 200 tokens a second, so every 1,000 tokens of context adds about 5 s per answer.
+# Answers have run 330-780 tokens; the cap only stops a runaway generation, which has reached 27,000 tokens.
+MAX_ANSWER_TOKENS = 1024
+# Ollama unloads a model after 5 idle minutes by default, and reloading qwen2.5:7b takes about 4 s.
+OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "30m")
+# The local LLM reads about 230 tokens a second (M2 Pro), so every 1,000 tokens of context adds about 4.5 s per answer.
 CONTEXT_TOKENS = 6000
 CHAT_DB = "chat_memory.sqlite"
 NO_EVIDENCE_ANSWER = "No relevant papers or passages were found for this question."
@@ -359,11 +364,17 @@ def remember_turn(state: AgentState) -> dict:
 
 
 def get_llm() -> ChatOllama:
-    return ChatOllama(model=LLM_MODEL, temperature=0, num_ctx=LLM_CONTEXT_TOKENS)
+    return ChatOllama(
+        model=LLM_MODEL,
+        temperature=0,
+        num_ctx=LLM_CONTEXT_TOKENS,
+        num_predict=MAX_ANSWER_TOKENS,
+        keep_alive=OLLAMA_KEEP_ALIVE,
+    )
 
 
 def get_validator_llm() -> ChatOllama:
-    return ChatOllama(model=VALIDATION_MODEL, temperature=0)
+    return ChatOllama(model=VALIDATION_MODEL, temperature=0, keep_alive=OLLAMA_KEEP_ALIVE)
 
 
 _checkpointer: SqliteSaver | None = None
