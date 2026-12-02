@@ -62,7 +62,7 @@ def research(request: ResearchRequest) -> ResearchResponse:
         retrieved_chunks=[
             {"paper_id": hit["arxiv_id"], "title": hit["title"], "section_title": " > ".join(hit["breadcrumb"]),
              "chunk_text": hit["content"], "chunk_index": hit["chunk_index"], "score": hit["score"],
-             "url": _arxiv_url(hit["arxiv_id"]), **_metadata(hit)}
+             "rank": hit["rank"], "url": _arxiv_url(hit["arxiv_id"]), **_metadata(hit)}
             for hit in chunks
         ],
     )

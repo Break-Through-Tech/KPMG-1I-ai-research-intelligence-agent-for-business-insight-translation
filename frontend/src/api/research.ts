@@ -5,6 +5,18 @@ export type RetrievedChunk = {
   section_title?: string;
   chunk_text?: string;
   chunk_index?: number;
+  rank?: number;
+  authors?: string[];
+  publish_date?: string | null;
+  categories?: string[];
+};
+
+export type RankedPaper = {
+  arxiv_id: string;
+  title?: string;
+  abstract?: string;
+  url: string;
+  rank: number;
   authors?: string[];
   publish_date?: string | null;
   categories?: string[];
@@ -19,6 +31,7 @@ export type ResearchResponse = {
   answer?: string;
   confidence?: string;
   top_score?: number;
+  papers?: RankedPaper[];
   retrieved_chunks?: RetrievedChunk[];
   citations?: Citation[];
 };
