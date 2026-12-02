@@ -204,6 +204,8 @@ const papers = [
 type Paper = Omit<(typeof papers)[number], "relevance"> & {
   relevance?: number;
   rank?: number;
+  // Matches the label the LLM saw in its context: P1, P2, ... for papers, C1, C2, ... for passages.
+  label?: string;
   arxivId?: string;
 };
 
@@ -223,40 +225,40 @@ function formatDate(isoDate?: string | null): string {
   });
 }
 
+// Papers are ranked by cosine similarity of their title + abstract to the question.
 function papersFromResearch(data: ResearchResponse | null): Paper[] {
   if (!data) return papers;
-
-  const rankedPapers = data.papers ?? [];
-  const shownIds = new Set(rankedPapers.map((paper) => paper.arxiv_id));
-  const result = rankedPapers.map((paper): Paper => ({
+  return (data.papers ?? []).map((paper) => ({
     title: paper.title || "Research source",
     authors: formatAuthors(paper.authors),
     date: formatDate(paper.publish_date),
     source: paper.arxiv_id,
-    category: paper.categories?.[0] || "Research source",
+    category: paper.categories?.[0] || "Research paper",
     rank: paper.rank,
+    label: `P${paper.rank}`,
     arxivId: paper.arxiv_id,
     abstract: paper.abstract || "",
-    quote: data.citations?.find((item) => item.paper_id === paper.arxiv_id)?.supporting_quote || "",
+    quote: "",
   }));
+}
 
-  // A cited passage can come from a paper outside the ranked whole-paper results.
-  for (const chunk of data.retrieved_chunks ?? []) {
-    if (chunk.paper_id && shownIds.has(chunk.paper_id)) continue;
-    if (chunk.paper_id) shownIds.add(chunk.paper_id);
-    const citation = data.citations?.find((item) => item.paper_id === chunk.paper_id);
-    result.push({
+// Passages are ranked separately, by dense + keyword search fused with RRF, and a paper can have several.
+function passagesFromResearch(data: ResearchResponse | null): Paper[] {
+  return (data?.retrieved_chunks ?? []).map((chunk, index) => {
+    const rank = chunk.rank ?? index + 1;
+    return {
       title: chunk.title || "Research source",
       authors: formatAuthors(chunk.authors),
       date: formatDate(chunk.publish_date),
       source: chunk.paper_id || "Research source",
-      category: chunk.section_title || "Research source",
+      category: chunk.section_title || "Passage",
+      rank,
+      label: `C${rank}`,
       arxivId: chunk.paper_id,
       abstract: chunk.chunk_text || "",
-      quote: citation?.supporting_quote || chunk.chunk_text || "",
-    });
-  }
-  return result;
+      quote: "",
+    };
+  });
 }
 
 const nav = [
@@ -748,8 +750,8 @@ function PaperCard({
             <span className="category-badge">{paper.category}</span>
             {paper.rank != null && (
               <div className="relevance">
-                <span>P{paper.rank} · Rank</span>
-                <strong>#{paper.rank}</strong>
+                <span>Rank</span>
+                <strong>{paper.label ?? `#${paper.rank}`}</strong>
               </div>
             )}
           </div>
@@ -841,6 +843,7 @@ function Results({
   openPaper: () => void;
 }) {
   const resultPapers = papersFromResearch(data);
+  const resultPassages = passagesFromResearch(data);
   // Markdown shortcut references link bare [P1] markers and leave inline links intact.
   const paperReferences = (data?.papers ?? [])
     .map((paper) => `[P${paper.rank}]: ${paper.url}`)
@@ -897,7 +900,6 @@ function Results({
           */}
         </div>
       </div>
-      <DemoNotice />
       <div className="results-layout">
         <div className="results-main">
           <section className="insight-card">
@@ -944,23 +946,35 @@ function Results({
               </ul>
             </div>
             <div className="insight-sources">
-              Based on {resultPapers.length} selected sources
+              Based on {resultPapers.length} papers and {resultPassages.length} passages
             </div>
           </section>
           <div className="evidence-heading">
             <div>
-              <h2>Evidence & sources</h2>
-              <p>Research publications ranked by relevance to your question</p>
+              <h2>Papers</h2>
+              <p>Ranked by how closely each paper's title and abstract match your question</p>
             </div>
-            <button>
-              Most relevant <Icon name="down" size={14} />
-            </button>
           </div>
           <div className="papers">
             {resultPapers.map((p, index) => (
-              <PaperCard key={p.arxivId ?? index} paper={p} openPaper={openPaper} />
+              <PaperCard key={p.label ?? index} paper={p} openPaper={openPaper} />
             ))}
           </div>
+          {resultPassages.length > 0 && (
+            <>
+              <div className="evidence-heading">
+                <div>
+                  <h2>Passages</h2>
+                  <p>Excerpts ranked by meaning and keyword match to your question</p>
+                </div>
+              </div>
+              <div className="papers">
+                {resultPassages.map((p, index) => (
+                  <PaperCard key={p.label ?? index} paper={p} openPaper={openPaper} />
+                ))}
+              </div>
+            </>
+          )}
           <section className="more-explore">
             <SectionTitle title="More to explore" subtitle="Continue building your understanding" />
             <div>
@@ -990,7 +1004,7 @@ function Results({
               </div>
               <div>
                 <dt>Evidence selected</dt>
-                <dd>{resultPapers.length}</dd>
+                <dd>{resultPapers.length + resultPassages.length}</dd>
               </div>
               <div>
                 <dt>Year range</dt>

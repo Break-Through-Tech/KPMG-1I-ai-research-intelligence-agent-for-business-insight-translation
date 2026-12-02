@@ -59,7 +59,7 @@ def test_research_returns_the_answer_and_what_the_llm_was_given(monkeypatch) -> 
                     "publish_date": "2026-10-15", "categories": ["cs.LG"]}],
         "retrieved_chunks": [{"paper_id": "2610.29544v1", "title": "RISK-KV", "section_title": "3 Method > 3.2 Selection",
                               "chunk_text": "Selective KV reconstruction.", "chunk_index": 3, "score": 0.03,
-                              "url": "https://arxiv.org/abs/2610.29544v1", "authors": ["B. Author", "C. Author"],
+                              "rank": 1, "url": "https://arxiv.org/abs/2610.29544v1", "authors": ["B. Author", "C. Author"],
                               "publish_date": "2026-10-29", "categories": ["cs.CL"]}],
     }
 
