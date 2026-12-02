@@ -4,7 +4,7 @@ import kpmgWhiteLogo from "./assets/kpmg-logo-white.svg";
 import Markdown from "react-markdown";
 import { runResearch, type ResearchResponse } from "./api/research";
 
-type View = "home" | "results" | "latest" | "trends" | "focus" | "paper";
+type View = "home" | "results" | "latest" | "trends" | "focus" | "paper" | "about";
 type Vote = "up" | "down" | null;
 
 const Icon = ({ name, size = 18 }: { name: string; size?: number }) => {
@@ -263,6 +263,7 @@ function passagesFromResearch(data: ResearchResponse | null): Paper[] {
 
 const nav = [
   { view: "home" as View, label: "Research", icon: "search" },
+  { view: "about" as View, label: "About", icon: "info" },
 ];
 
 function Brand({ compact = false }: { compact?: boolean }) {
@@ -1103,6 +1104,89 @@ function PageIntro({ eyebrow, title, text }: { eyebrow: string; title: string; t
   );
 }
 
+const pipeline = [
+  {
+    title: "Validate",
+    text: "A small model checks the question is about AI and clear. Rejected questions stop here.",
+    tags: ["qwen2.5:1.5b", "structured output"],
+  },
+  {
+    title: "Retrieve",
+    text: "Two parallel searches: top 10 papers by title and abstract, top 20 passages by meaning and keywords.",
+    tags: ["Nomic embed v1.5", "BM25", "RRF", "Qdrant"],
+  },
+  {
+    title: "Assemble",
+    text: "The best-ranked evidence is trimmed to a fixed token budget and labelled P# and C#.",
+    tags: ["6,000 tokens"],
+  },
+  {
+    title: "Generate",
+    text: "A larger model answers from that evidence only, citing each paper on arXiv.",
+    tags: ["qwen2.5:7b", "temperature 0"],
+  },
+];
+
+const team = [
+  "Neha Ashwin",
+  "Amina El Guenuni",
+  "Marvi Garg",
+  "Jenvi Patel",
+  "Shakila Jafari",
+  "Dayanara Hernandez",
+  "Linh Dang",
+];
+
+function About({ startResearch }: { startResearch: () => void }) {
+  return (
+    <main className="page content-page about-page">
+      <PageIntro
+        eyebrow="About"
+        title="AI research, translated for business"
+        text="Ask a question about AI research in plain language. The agent finds the most relevant recent arXiv papers, answers from what they say, and shows every source it used."
+      />
+
+      <SectionTitle
+        title="How the agent works"
+        subtitle="A LangGraph pipeline behind a FastAPI backend, with models served locally by Ollama"
+      />
+      <ol className="about-pipeline">
+        {pipeline.map((stage, index) => (
+          <li key={stage.title}>
+            <span className="about-stage-number">{index + 1}</span>
+            <h3>{stage.title}</h3>
+            <p>{stage.text}</p>
+            <div className="about-tags">
+              {stage.tags.map((tag) => (
+                <code key={tag}>{tag}</code>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ol>
+
+      <section className="about-card about-credits">
+        <h3>Who built it</h3>
+        <p>
+          Built by Break Through Tech AI Studio fellows (Fall 2026) for KPMG, with guidance from Abhinav
+          Raghunathan (KPMG business owner), Kevin Koss (KPMG Challenge Advisor) and Jenna Hunte (AI Studio
+          Coach).
+        </p>
+        <div className="about-team">
+          {team.map((name) => (
+            <span key={name}>{name}</span>
+          ))}
+        </div>
+      </section>
+
+      <button className="about-cta" onClick={startResearch}>
+        Ask a research question
+        <Icon name="arrow" size={16} />
+      </button>
+    </main>
+  );
+}
+
 const trends = [
   {
     title: "Agentic AI",
@@ -1616,6 +1700,7 @@ const research = async (q: string) => {
         {view === "latest" && <Latest openPaper={openPaper} />}
         {view === "trends" && <Trends />}
         {view === "focus" && <Focus research={research} />}
+        {view === "about" && <About startResearch={() => setView("home")} />}
         {view === "paper" && <PaperWorkspace back={() => setView(previousView)} />}
       </div>
     </div>
