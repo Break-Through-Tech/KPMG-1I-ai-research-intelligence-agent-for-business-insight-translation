@@ -30,5 +30,5 @@ class ResearchResponse(BaseModel):
     answer: str
     # arxiv_id, title, abstract, url, rank
     papers: list[dict[str, Any]] = Field(default_factory=list)
-    # paper_id (arXiv ID), title, section_title, chunk_text, chunk_index, score, url
+    # paper_id (arXiv ID), title, section_title, chunk_text, chunk_index, score, rank, url
     retrieved_chunks: list[dict[str, Any]] = Field(default_factory=list)
