@@ -864,7 +864,6 @@ function Results({
           */}
         </div>
       </div>
-      <DemoNotice />
       <div className="results-layout">
         <div className="results-main">
           <section className="insight-card">
