@@ -224,31 +224,43 @@ function formatDate(isoDate?: string | null): string {
 }
 
 function papersFromResearch(data: ResearchResponse | null): Paper[] {
-  const chunks = data?.retrieved_chunks;
-  if (!chunks?.length) return papers;
+  if (!data) return papers;
 
-  // The API returns the passages in search order, and the ones given to the LLM are always the top-ranked ones.
-  return chunks.map((chunk, index) => {
-    const citation = data?.citations?.find((item) => item.paper_id === chunk.paper_id);
-    return {
+  const rankedPapers = data.papers ?? [];
+  const shownIds = new Set(rankedPapers.map((paper) => paper.arxiv_id));
+  const result = rankedPapers.map((paper): Paper => ({
+    title: paper.title || "Research source",
+    authors: formatAuthors(paper.authors),
+    date: formatDate(paper.publish_date),
+    source: paper.arxiv_id,
+    category: paper.categories?.[0] || "Research source",
+    rank: paper.rank,
+    arxivId: paper.arxiv_id,
+    abstract: paper.abstract || "",
+    quote: data.citations?.find((item) => item.paper_id === paper.arxiv_id)?.supporting_quote || "",
+  }));
+
+  // A cited passage can come from a paper outside the ranked whole-paper results.
+  for (const chunk of data.retrieved_chunks ?? []) {
+    if (chunk.paper_id && shownIds.has(chunk.paper_id)) continue;
+    if (chunk.paper_id) shownIds.add(chunk.paper_id);
+    const citation = data.citations?.find((item) => item.paper_id === chunk.paper_id);
+    result.push({
       title: chunk.title || "Research source",
       authors: formatAuthors(chunk.authors),
       date: formatDate(chunk.publish_date),
       source: chunk.paper_id || "Research source",
       category: chunk.section_title || "Research source",
-      rank: index + 1,
       arxivId: chunk.paper_id,
       abstract: chunk.chunk_text || "",
       quote: citation?.supporting_quote || chunk.chunk_text || "",
-    };
-  });
+    });
+  }
+  return result;
 }
 
 const nav = [
   { view: "home" as View, label: "Research", icon: "search" },
-  { view: "latest" as View, label: "Latest AI", icon: "clock" },
-  { view: "trends" as View, label: "Trends", icon: "trend" },
-  { view: "focus" as View, label: "KPMG Focus", icon: "target" },
 ];
 
 function Brand({ compact = false }: { compact?: boolean }) {
@@ -724,7 +736,6 @@ function PaperCard({
   openPaper: () => void;
   compact?: boolean;
 }) {
-  const [expanded, setExpanded] = useState(false);
   const [saved, setSaved] = useState(false);
   return (
     <article className={`paper-card ${compact ? "paper-compact" : ""}`}>
@@ -735,15 +746,10 @@ function PaperCard({
         <div className="paper-main">
           <div className="paper-top">
             <span className="category-badge">{paper.category}</span>
-            {paper.rank != null ? (
+            {paper.rank != null && (
               <div className="relevance">
-                <span>Rank</span>
+                <span>P{paper.rank} · Rank</span>
                 <strong>#{paper.rank}</strong>
-              </div>
-            ) : (
-              <div className="relevance">
-                <span>Relevance</span>
-                <strong>{paper.relevance}%</strong>
               </div>
             )}
           </div>
@@ -759,29 +765,10 @@ function PaperCard({
             </blockquote>
           )}
           */}
-          {expanded && (
-            <div className="expanded-details">
-              <div>
-                <strong>Evidence quality</strong>
-                <span className="confidence-badge">
-                  <i /> High confidence
-                </span>
-              </div>
-              <p>
-                Evidence quality reflects methodological fit, source recency, and direct relevance
-                to the research question.
-              </p>
-            </div>
-          )}
         </div>
       </div>
       <footer className="paper-footer">
         <div>
-          {!compact && (
-            <button className="text-button" onClick={() => setExpanded(!expanded)}>
-              Advanced details <Icon name={expanded ? "down" : "chevron"} size={14} />
-            </button>
-          )}
           <VoteButtons />
         </div>
         <div>
@@ -852,8 +839,13 @@ function Results({
   openPaper: () => void;
 }) {
   const resultPapers = papersFromResearch(data);
-  const selectedSourceCount = data?.retrieved_chunks?.length ?? papers.length;
-  const topRelevance = data?.top_score != null ? Math.round(data.top_score * 100) : 92;
+  // Markdown shortcut references link bare [P1] markers and leave inline links intact.
+  const paperReferences = (data?.papers ?? [])
+    .map((paper) => `[P${paper.rank}]: ${paper.url}`)
+    .join("\n");
+  const answerMarkdown = paperReferences
+    ? `${data?.answer}\n\n${paperReferences}`
+    : data?.answer;
   const answerRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
 
@@ -926,14 +918,14 @@ function Results({
                     ),
                   }}
                 >
-                  {data.answer}
+                  {answerMarkdown}
                 </Markdown>
               </div>
             ) : (
               <p>No research answer was returned.</p>
             )}
             <div className="takeaways">
-              <h3>Key takeaways</h3>
+              <h3>Key takeaways <span>· General guidance</span></h3>
               <ul>
                 <li>
                   Prioritize workflows where quality, cost, and intervention rates can be measured
@@ -948,17 +940,8 @@ function Results({
                 </li>
               </ul>
             </div>
-            <div className="confidence-row">
-              <div>
-                <span className="confidence-badge">
-                  <i /> {data?.confidence}
-                </span>
-                <span>Based on {selectedSourceCount} selected sources</span>
-              </div>
-              <div>
-                <span>Top relevance</span>
-                <strong>{topRelevance}%</strong>
-              </div>
+            <div className="insight-sources">
+              Based on {resultPapers.length} selected sources
             </div>
           </section>
           <div className="evidence-heading">
@@ -971,8 +954,8 @@ function Results({
             </button>
           </div>
           <div className="papers">
-            {resultPapers.map((p) => (
-              <PaperCard key={p.title} paper={p} openPaper={openPaper} />
+            {resultPapers.map((p, index) => (
+              <PaperCard key={p.arxivId ?? index} paper={p} openPaper={openPaper} />
             ))}
           </div>
           <section className="more-explore">
@@ -1004,24 +987,13 @@ function Results({
               </div>
               <div>
                 <dt>Evidence selected</dt>
-                <dd>{selectedSourceCount}</dd>
+                <dd>{resultPapers.length}</dd>
               </div>
               <div>
                 <dt>Year range</dt>
                 <dd>2024–25</dd>
               </div>
             </dl>
-          </div>
-          <div className="aside-card">
-            <h3>Research coverage</h3>
-            {["Enterprise relevance", "Evidence quality", "Recency"].map((x, i) => (
-              <div className="coverage" key={x}>
-                <span>{x}</span>
-                <div>
-                  <i style={{ width: `${[88, 82, 94][i]}%` }} />
-                </div>
-              </div>
-            ))}
           </div>
         </aside>
       </div>
