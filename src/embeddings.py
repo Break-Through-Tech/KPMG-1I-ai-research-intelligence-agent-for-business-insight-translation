@@ -5,6 +5,8 @@
   must apply IDF to its sparse vector.
 """
 
+import os
+
 from fastembed import SparseTextEmbedding, TextEmbedding
 from qdrant_client.models import SparseVector
 
@@ -21,17 +23,22 @@ _dense_model: TextEmbedding | None = None
 _sparse_model: SparseTextEmbedding | None = None
 
 
+def model_cache_dir() -> str:
+    """fastembed's default is the system temp folder, which macOS clears, forcing a ~550 MB re-download."""
+    return os.getenv("FASTEMBED_CACHE_PATH") or os.path.expanduser("~/.cache/fastembed")
+
+
 def get_dense_model() -> TextEmbedding:
     global _dense_model
     if _dense_model is None:
-        _dense_model = TextEmbedding(DENSE_MODEL_NAME)
+        _dense_model = TextEmbedding(DENSE_MODEL_NAME, cache_dir=model_cache_dir())
     return _dense_model
 
 
 def get_sparse_model() -> SparseTextEmbedding:
     global _sparse_model
     if _sparse_model is None:
-        _sparse_model = SparseTextEmbedding(SPARSE_MODEL_NAME)
+        _sparse_model = SparseTextEmbedding(SPARSE_MODEL_NAME, cache_dir=model_cache_dir())
     return _sparse_model
 
 

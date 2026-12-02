@@ -52,7 +52,7 @@ LLM_CONTEXT_TOKENS = 32768
 # Answers have run 330-780 tokens; the cap only stops a runaway generation, which has reached 27,000 tokens.
 MAX_ANSWER_TOKENS = 1024
 # Ollama unloads a model after 5 idle minutes by default, and reloading qwen2.5:7b takes about 4 s.
-OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "30m")
+OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE") or "30m"
 # The local LLM reads about 230 tokens a second (M2 Pro), so every 1,000 tokens of context adds about 4.5 s per answer.
 CONTEXT_TOKENS = 6000
 CHAT_DB = "chat_memory.sqlite"
