@@ -877,22 +877,6 @@ function Results({
                 <h2>{data?.answer ? "Executive insight" : "Research insight"}</h2>
               </div>
             </div>
-            <div className="takeaways">
-              <h3>Key takeaways <span>· General guidance</span></h3>
-              <ul>
-                <li>
-                  Prioritize workflows where quality, cost, and intervention rates can be measured
-                  together.
-                </li>
-                <li>
-                  Ground AI outputs in governed enterprise knowledge and evaluate the evidence
-                  chain.
-                </li>
-                <li>
-                  Use bounded autonomy and escalation paths before expanding agent responsibility.
-                </li>
-              </ul>
-            </div>
             {data?.answer ? (
               <div className="insight-answer" ref={answerRef}>
                 <Markdown
@@ -910,6 +894,22 @@ function Results({
             ) : (
               <p>No research answer was returned.</p>
             )}
+            <div className="takeaways">
+              <h3>Key takeaways <span>· General guidance</span></h3>
+              <ul>
+                <li>
+                  Prioritize workflows where quality, cost, and intervention rates can be measured
+                  together.
+                </li>
+                <li>
+                  Ground AI outputs in governed enterprise knowledge and evaluate the evidence
+                  chain.
+                </li>
+                <li>
+                  Use bounded autonomy and escalation paths before expanding agent responsibility.
+                </li>
+              </ul>
+            </div>
             <div className="insight-sources">
               Based on {resultPapers.length} selected sources
             </div>
@@ -957,7 +957,7 @@ function Results({
               </div>
               <div>
                 <dt>Evidence selected</dt>
-                <dd>{selectedSourceCount}</dd>
+                <dd>{resultPapers.length}</dd>
               </div>
               <div>
                 <dt>Year range</dt>
