@@ -797,11 +797,8 @@ function PaperCard({
 }
 
 function emailFinding(query: string, data: ResearchResponse | null) {
-  const papers = data?.retrieved_chunks ?? [];
-
-  const paperTitles = [...new Set(
-    papers.map((paper) => paper.title).filter(Boolean)
-  )];
+  // Same papers, in the same order, as the source cards on the results page.
+  const papers = papersFromResearch(data);
 
   const subject = `Research Finding: ${query}`;
 
@@ -818,7 +815,11 @@ function emailFinding(query: string, data: ResearchResponse | null) {
     data?.answer ?? "No executive insight available.",
     "",
     "Relevant Research Papers:",
-    ...paperTitles.map((title, index) => `${index + 1}. ${title}`),
+    ...papers.map((paper, index) =>
+      paper.arxivId
+        ? `${index + 1}. ${paper.title} (https://arxiv.org/abs/${paper.arxivId})`
+        : `${index + 1}. ${paper.title}`
+    ),
     "",
     "Best regards,",
   ].join("\n");
@@ -827,6 +828,7 @@ function emailFinding(query: string, data: ResearchResponse | null) {
 
   window.location.href = mailto;
 }
+
 function Results({
   query,
   data,
@@ -883,10 +885,11 @@ function Results({
             <Icon name={copied ? "check" : "copy"} size={15} />
             {copied ? "Copied" : "Copy"}
           </button>
-          <button onClick={() => emailFinding(query, data)}>
+          <button onClick={() => emailFinding(query, data)} disabled={!data?.answer}>
             <Icon name="mail" size={15} />
             Email finding
           </button>
+          {/* Not connected to anything yet: no export.
           <button>
             <Icon name="share" size={15} />
             Export
