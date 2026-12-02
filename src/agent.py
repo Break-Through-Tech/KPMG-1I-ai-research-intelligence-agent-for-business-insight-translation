@@ -12,8 +12,10 @@ SqliteSaver in chat_memory.sqlite. Each turn keeps the question, answer, and the
 papers/passages the LLM was given. Follow-ups are planned in src/followup.py.
 """
 
+import logging
 import os
 import sqlite3
+import time
 import uuid
 from collections.abc import Callable
 from dataclasses import asdict, replace
@@ -56,6 +58,9 @@ OLLAMA_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE") or "30m"
 # The local LLM reads about 230 tokens a second (M2 Pro), so every 1,000 tokens of context adds about 4.5 s per answer.
 CONTEXT_TOKENS = 6000
 CHAT_DB = "chat_memory.sqlite"
+
+# Not __name__, which is "__main__" under `python -m src.agent`.
+logger = logging.getLogger("src.agent")
 NO_EVIDENCE_ANSWER = "No relevant papers or passages were found for this question."
 NOT_AI_ANSWER = (
     "I can only answer questions about AI research. Try asking about a specific AI topic."
@@ -408,18 +413,33 @@ def _initial_state(query: str) -> dict[str, Any]:
     }
 
 
+def _timed(name: str, node: Callable[[AgentState], dict]) -> Callable[[AgentState], dict]:
+    def run(state: AgentState) -> dict:
+        started = time.perf_counter()
+        try:
+            return node(state)
+        finally:
+            logger.info("%s took %.2fs", name, time.perf_counter() - started)
+
+    return run
+
+
 def build_graph(client: QdrantClient, llm: Runnable, checkpointer: SqliteSaver | None = None):
     """Both searches share one client: local Qdrant allows only one client per storage folder."""
     graph = StateGraph(AgentState)
-    graph.add_node("contextualize_query", contextualize_query)
-    graph.add_node("validate_question", validate_question)
-    graph.add_node("reuse_evidence", reuse_evidence)
-    graph.add_node("begin_search", begin_search)
-    graph.add_node("retrieve_papers", partial(retrieve_papers, client=client))
-    graph.add_node("retrieve_chunks", partial(retrieve_chunks, client=client))
-    graph.add_node("assemble_context", assemble_context)
-    graph.add_node("generate_answer", partial(generate_answer, llm=llm))
-    graph.add_node("remember_turn", remember_turn)
+
+    def add_node(name: str, node: Callable[[AgentState], dict]):
+        graph.add_node(name, _timed(name, node))
+
+    add_node("contextualize_query", contextualize_query)
+    add_node("validate_question", validate_question)
+    add_node("reuse_evidence", reuse_evidence)
+    add_node("begin_search", begin_search)
+    add_node("retrieve_papers", partial(retrieve_papers, client=client))
+    add_node("retrieve_chunks", partial(retrieve_chunks, client=client))
+    add_node("assemble_context", assemble_context)
+    add_node("generate_answer", partial(generate_answer, llm=llm))
+    add_node("remember_turn", remember_turn)
     graph.add_edge(START, "contextualize_query")
     graph.add_conditional_edges(
         "contextualize_query",
@@ -447,6 +467,7 @@ def run_agent(query: str, thread_id: Optional[str] = None) -> AgentState:
         raise ValueError("The question is blank")
     if thread_id is None:
         thread_id = str(uuid.uuid4())
+    started = time.perf_counter()
     client = get_client()
     try:
         result = build_graph(client, get_llm(), get_checkpointer()).invoke(
@@ -455,6 +476,7 @@ def run_agent(query: str, thread_id: Optional[str] = None) -> AgentState:
         )
     finally:
         client.close()
+    logger.info("Answered in %.2fs", time.perf_counter() - started)
     result["thread_id"] = thread_id
     return result
 
@@ -489,6 +511,8 @@ if __name__ == "__main__":
     # Without a question, asks for one question after another (models and Qdrant load only once).
     import sys
 
+    logging.basicConfig(format="%(message)s")
+    logging.getLogger("src").setLevel(logging.INFO)
     client = get_client()
     thread_id = str(uuid.uuid4())
     suggestions: list[str] = []
