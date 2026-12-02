@@ -798,6 +798,39 @@ function PaperCard({
   );
 }
 
+function emailFinding(query: string, data: ResearchResponse | null) {
+  // Same papers, in the same order, as the source cards on the results page.
+  const papers = papersFromResearch(data);
+
+  const subject = `Research Finding: ${query}`;
+
+// email body 
+  const body = [
+    "Hello,",
+    "",
+    "I wanted to share this research finding with you.",
+    "",
+    "Research Question:",
+    query,
+    "",
+    "Executive Insight:",
+    data?.answer ?? "No executive insight available.",
+    "",
+    "Relevant Research Papers:",
+    ...papers.map((paper, index) =>
+      paper.arxivId
+        ? `${index + 1}. ${paper.title} (https://arxiv.org/abs/${paper.arxivId})`
+        : `${index + 1}. ${paper.title}`
+    ),
+    "",
+    "Best regards,",
+  ].join("\n");
+
+  const mailto = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+
+  window.location.href = mailto;
+}
+
 function Results({
   query,
   data,
@@ -855,11 +888,11 @@ function Results({
             <Icon name={copied ? "check" : "copy"} size={15} />
             {copied ? "Copied" : "Copy"}
           </button>
-          {/* Not connected to anything yet: no email or export.
-          <button>
+          <button onClick={() => emailFinding(query, data)} disabled={!data?.answer}>
             <Icon name="mail" size={15} />
             Email finding
           </button>
+          {/* Not connected to anything yet: no export.
           <button>
             <Icon name="share" size={15} />
             Export
