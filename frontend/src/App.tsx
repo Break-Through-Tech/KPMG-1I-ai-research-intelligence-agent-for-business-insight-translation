@@ -6,7 +6,7 @@ import { runResearch, type ResearchResponse } from "./api/research";
 import { signOut } from "firebase/auth";
 import { fbAuth } from "./firebase";
 
-type View = "home" | "results" | "latest" | "trends" | "focus" | "paper";
+type View = "home" | "results" | "latest" | "trends" | "focus" | "paper" | "about";
 type Vote = "up" | "down" | null;
 
 const Icon = ({ name, size = 18 }: { name: string; size?: number }) => {
@@ -206,6 +206,8 @@ const papers = [
 type Paper = Omit<(typeof papers)[number], "relevance"> & {
   relevance?: number;
   rank?: number;
+  // Matches the label the LLM saw in its context: P1, P2, ... for papers, C1, C2, ... for passages.
+  label?: string;
   arxivId?: string;
 };
 
@@ -225,32 +227,45 @@ function formatDate(isoDate?: string | null): string {
   });
 }
 
+// Papers are ranked by cosine similarity of their title + abstract to the question.
 function papersFromResearch(data: ResearchResponse | null): Paper[] {
-  const chunks = data?.retrieved_chunks;
-  if (!chunks?.length) return papers;
+  if (!data) return papers;
+  return (data.papers ?? []).map((paper) => ({
+    title: paper.title || "Research source",
+    authors: formatAuthors(paper.authors),
+    date: formatDate(paper.publish_date),
+    source: paper.arxiv_id,
+    category: paper.categories?.[0] || "Research paper",
+    rank: paper.rank,
+    label: `P${paper.rank}`,
+    arxivId: paper.arxiv_id,
+    abstract: paper.abstract || "",
+    quote: "",
+  }));
+}
 
-  // The API returns the passages in search order, and the ones given to the LLM are always the top-ranked ones.
-  return chunks.map((chunk, index) => {
-    const citation = data?.citations?.find((item) => item.paper_id === chunk.paper_id);
+// Passages are ranked separately, by dense + keyword search fused with RRF, and a paper can have several.
+function passagesFromResearch(data: ResearchResponse | null): Paper[] {
+  return (data?.retrieved_chunks ?? []).map((chunk, index) => {
+    const rank = chunk.rank ?? index + 1;
     return {
       title: chunk.title || "Research source",
       authors: formatAuthors(chunk.authors),
       date: formatDate(chunk.publish_date),
       source: chunk.paper_id || "Research source",
-      category: chunk.section_title || "Research source",
-      rank: index + 1,
+      category: chunk.section_title || "Passage",
+      rank,
+      label: `C${rank}`,
       arxivId: chunk.paper_id,
       abstract: chunk.chunk_text || "",
-      quote: citation?.supporting_quote || chunk.chunk_text || "",
+      quote: "",
     };
   });
 }
 
 const nav = [
   { view: "home" as View, label: "Research", icon: "search" },
-  { view: "latest" as View, label: "Latest AI", icon: "clock" },
-  { view: "trends" as View, label: "Trends", icon: "trend" },
-  { view: "focus" as View, label: "KPMG Focus", icon: "target" },
+  { view: "about" as View, label: "About", icon: "info" },
 ];
 
 function Brand({ compact = false }: { compact?: boolean }) {
@@ -723,7 +738,6 @@ function PaperCard({
   openPaper: () => void;
   compact?: boolean;
 }) {
-  const [expanded, setExpanded] = useState(false);
   const [saved, setSaved] = useState(false);
   return (
     <article className={`paper-card ${compact ? "paper-compact" : ""}`}>
@@ -734,15 +748,10 @@ function PaperCard({
         <div className="paper-main">
           <div className="paper-top">
             <span className="category-badge">{paper.category}</span>
-            {paper.rank != null ? (
+            {paper.rank != null && (
               <div className="relevance">
                 <span>Rank</span>
-                <strong>#{paper.rank}</strong>
-              </div>
-            ) : (
-              <div className="relevance">
-                <span>Relevance</span>
-                <strong>{paper.relevance}%</strong>
+                <strong>{paper.label ?? `#${paper.rank}`}</strong>
               </div>
             )}
           </div>
@@ -758,29 +767,10 @@ function PaperCard({
             </blockquote>
           )}
           */}
-          {expanded && (
-            <div className="expanded-details">
-              <div>
-                <strong>Evidence quality</strong>
-                <span className="confidence-badge">
-                  <i /> High confidence
-                </span>
-              </div>
-              <p>
-                Evidence quality reflects methodological fit, source recency, and direct relevance
-                to the research question.
-              </p>
-            </div>
-          )}
         </div>
       </div>
       <footer className="paper-footer">
         <div>
-          {!compact && (
-            <button className="text-button" onClick={() => setExpanded(!expanded)}>
-              Advanced details <Icon name={expanded ? "down" : "chevron"} size={14} />
-            </button>
-          )}
           <VoteButtons />
         </div>
         <div>
@@ -808,6 +798,39 @@ function PaperCard({
   );
 }
 
+function emailFinding(query: string, data: ResearchResponse | null) {
+  // Same papers, in the same order, as the source cards on the results page.
+  const papers = papersFromResearch(data);
+
+  const subject = `Research Finding: ${query}`;
+
+// email body 
+  const body = [
+    "Hello,",
+    "",
+    "I wanted to share this research finding with you.",
+    "",
+    "Research Question:",
+    query,
+    "",
+    "Executive Insight:",
+    data?.answer ?? "No executive insight available.",
+    "",
+    "Relevant Research Papers:",
+    ...papers.map((paper, index) =>
+      paper.arxivId
+        ? `${index + 1}. ${paper.title} (https://arxiv.org/abs/${paper.arxivId})`
+        : `${index + 1}. ${paper.title}`
+    ),
+    "",
+    "Best regards,",
+  ].join("\n");
+
+  const mailto = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+
+  window.location.href = mailto;
+}
+
 function Results({
   query,
   data,
@@ -822,8 +845,14 @@ function Results({
   openPaper: () => void;
 }) {
   const resultPapers = papersFromResearch(data);
-  const selectedSourceCount = data?.retrieved_chunks?.length ?? papers.length;
-  const topRelevance = data?.top_score != null ? Math.round(data.top_score * 100) : 92;
+  const resultPassages = passagesFromResearch(data);
+  // Markdown shortcut references link bare [P1] markers and leave inline links intact.
+  const paperReferences = (data?.papers ?? [])
+    .map((paper) => `[P${paper.rank}]: ${paper.url}`)
+    .join("\n");
+  const answerMarkdown = paperReferences
+    ? `${data?.answer}\n\n${paperReferences}`
+    : data?.answer;
   const answerRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
 
@@ -861,11 +890,11 @@ function Results({
             <Icon name={copied ? "check" : "copy"} size={15} />
             {copied ? "Copied" : "Copy"}
           </button>
-          {/* Not connected to anything yet: no email or export.
-          <button>
+          <button onClick={() => emailFinding(query, data)} disabled={!data?.answer}>
             <Icon name="mail" size={15} />
             Email finding
           </button>
+          {/* Not connected to anything yet: no export.
           <button>
             <Icon name="share" size={15} />
             Export
@@ -873,7 +902,6 @@ function Results({
           */}
         </div>
       </div>
-      <DemoNotice />
       <div className="results-layout">
         <div className="results-main">
           <section className="insight-card">
@@ -897,14 +925,14 @@ function Results({
                     ),
                   }}
                 >
-                  {data.answer}
+                  {answerMarkdown}
                 </Markdown>
               </div>
             ) : (
               <p>{error ?? "No research answer was returned."}</p>
             )}
             <div className="takeaways">
-              <h3>Key takeaways</h3>
+              <h3>Key takeaways <span>· General guidance</span></h3>
               <ul>
                 <li>
                   Prioritize workflows where quality, cost, and intervention rates can be measured
@@ -936,18 +964,30 @@ function Results({
           </section>
           <div className="evidence-heading">
             <div>
-              <h2>Evidence & sources</h2>
-              <p>Research publications ranked by relevance to your question</p>
+              <h2>Papers</h2>
+              <p>Ranked by how closely each paper's title and abstract match your question</p>
             </div>
-            <button>
-              Most relevant <Icon name="down" size={14} />
-            </button>
           </div>
           <div className="papers">
-            {resultPapers.map((p) => (
-              <PaperCard key={p.title} paper={p} openPaper={openPaper} />
+            {resultPapers.map((p, index) => (
+              <PaperCard key={p.label ?? index} paper={p} openPaper={openPaper} />
             ))}
           </div>
+          {resultPassages.length > 0 && (
+            <>
+              <div className="evidence-heading">
+                <div>
+                  <h2>Passages</h2>
+                  <p>Excerpts ranked by meaning and keyword match to your question</p>
+                </div>
+              </div>
+              <div className="papers">
+                {resultPassages.map((p, index) => (
+                  <PaperCard key={p.label ?? index} paper={p} openPaper={openPaper} />
+                ))}
+              </div>
+            </>
+          )}
           <section className="more-explore">
             <SectionTitle title="More to explore" subtitle="Continue building your understanding" />
             <div>
@@ -977,24 +1017,13 @@ function Results({
               </div>
               <div>
                 <dt>Evidence selected</dt>
-                <dd>{selectedSourceCount}</dd>
+                <dd>{resultPapers.length + resultPassages.length}</dd>
               </div>
               <div>
                 <dt>Year range</dt>
                 <dd>2024–25</dd>
               </div>
             </dl>
-          </div>
-          <div className="aside-card">
-            <h3>Research coverage</h3>
-            {["Enterprise relevance", "Evidence quality", "Recency"].map((x, i) => (
-              <div className="coverage" key={x}>
-                <span>{x}</span>
-                <div>
-                  <i style={{ width: `${[88, 82, 94][i]}%` }} />
-                </div>
-              </div>
-            ))}
           </div>
         </aside>
       </div>
@@ -1084,6 +1113,89 @@ function PageIntro({ eyebrow, title, text }: { eyebrow: string; title: string; t
       <h1>{title}</h1>
       <p>{text}</p>
     </div>
+  );
+}
+
+const pipeline = [
+  {
+    title: "Validate",
+    text: "A small model checks the question is about AI and clear. Rejected questions stop here.",
+    tags: ["qwen2.5:1.5b", "structured output"],
+  },
+  {
+    title: "Retrieve",
+    text: "Two parallel searches: top 10 papers by title and abstract, top 20 passages by meaning and keywords.",
+    tags: ["Nomic embed v1.5", "BM25", "RRF", "Qdrant"],
+  },
+  {
+    title: "Assemble",
+    text: "The best-ranked evidence is trimmed to a fixed token budget and labelled P# and C#.",
+    tags: ["6,000 tokens"],
+  },
+  {
+    title: "Generate",
+    text: "A larger model answers from that evidence only, citing each paper on arXiv.",
+    tags: ["qwen2.5:7b", "temperature 0"],
+  },
+];
+
+const team = [
+  "Neha Ashwin",
+  "Amina El Guenuni",
+  "Marvi Garg",
+  "Jenvi Patel",
+  "Shakila Jafari",
+  "Dayanara Hernandez",
+  "Linh Dang",
+];
+
+function About({ startResearch }: { startResearch: () => void }) {
+  return (
+    <main className="page content-page about-page">
+      <PageIntro
+        eyebrow="About"
+        title="AI research, translated for business"
+        text="Ask a question about AI research in plain language. The agent finds the most relevant recent arXiv papers, answers from what they say, and shows every source it used."
+      />
+
+      <SectionTitle
+        title="How the agent works"
+        subtitle="A LangGraph pipeline behind a FastAPI backend, with models served locally by Ollama"
+      />
+      <ol className="about-pipeline">
+        {pipeline.map((stage, index) => (
+          <li key={stage.title}>
+            <span className="about-stage-number">{index + 1}</span>
+            <h3>{stage.title}</h3>
+            <p>{stage.text}</p>
+            <div className="about-tags">
+              {stage.tags.map((tag) => (
+                <code key={tag}>{tag}</code>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ol>
+
+      <section className="about-card about-credits">
+        <h3>Who built it</h3>
+        <p>
+          Built by Break Through Tech AI Studio fellows (Fall 2026) for KPMG, with guidance from Abhinav
+          Raghunathan (KPMG business owner), Kevin Koss (KPMG Challenge Advisor) and Jenna Hunte (AI Studio
+          Coach).
+        </p>
+        <div className="about-team">
+          {team.map((name) => (
+            <span key={name}>{name}</span>
+          ))}
+        </div>
+      </section>
+
+      <button className="about-cta" onClick={startResearch}>
+        Ask a research question
+        <Icon name="arrow" size={16} />
+      </button>
+    </main>
   );
 }
 
@@ -1557,7 +1669,9 @@ const research = async (q: string) => {
   setView("results");
 
   try {
-    const data = await runResearch(q, threadId);
+    // No thread_id: the UI has no follow-up input yet, so each question starts a new thread. Sharing one
+    // would make the backend run a qwen2.5:7b follow-up check before every question after the first.
+    const data = await runResearch(q);
     setResearchData(data);
   } catch (error) {
     console.error("Research request failed:", error);
@@ -1603,6 +1717,7 @@ const research = async (q: string) => {
         {view === "latest" && <Latest openPaper={openPaper} />}
         {view === "trends" && <Trends />}
         {view === "focus" && <Focus research={research} />}
+        {view === "about" && <About startResearch={() => setView("home")} />}
         {view === "paper" && <PaperWorkspace back={() => setView(previousView)} />}
       </div>
     </div>
