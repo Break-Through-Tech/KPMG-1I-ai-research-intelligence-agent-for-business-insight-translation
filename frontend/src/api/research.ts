@@ -34,6 +34,7 @@ export type ResearchResponse = {
   papers?: RankedPaper[];
   retrieved_chunks?: RetrievedChunk[];
   citations?: Citation[];
+  suggested_query?: string;
 };
 
 export async function runResearch(
