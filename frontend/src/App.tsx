@@ -1690,17 +1690,22 @@ const research = async (q: string) => {
       />
       {menu && <div className="sidebar-overlay" onClick={() => setMenu(false)} />}
       <div className="app-main">
-          {researchData?.suggested_query && !progress && (
-          <div style={{ position: "fixed", bottom: 24, right: 24, zIndex: 50, background: "white",
-            border: "1px solid #ddd", borderRadius: 12, padding: 20, width: 340,
-            boxShadow: "0 8px 24px rgba(0,0,0,0.15)" }}>
-            <p style={{ margin: 0, fontWeight: 600 }}>Did you mean:</p>
-            <p style={{ margin: "8px 0 16px" }}>{researchData.suggested_query}</p>
-            <button onClick={() => research(researchData.suggested_query!)}>Use this question</button>
-            <button style={{ marginLeft: 8 }}
-              onClick={() => setResearchData({ ...researchData, suggested_query: "" })}>
-              Dismiss
-            </button>
+        {researchData?.suggested_query && !progress && (
+          <div className="suggest-popup" role="dialog" aria-label="Suggested question">
+            <p>Did you mean:</p>
+            <p>{researchData.suggested_query}</p>
+            <div className="suggest-actions">
+              <button type="button" onClick={() => research(researchData.suggested_query!)}>
+                Use this question
+              </button>
+              <button
+                type="button"
+                className="suggest-dismiss"
+                onClick={() => setResearchData({ ...researchData, suggested_query: "" })}
+              >
+                Dismiss
+              </button>
+            </div>
           </div>
         )}
         <Topbar dark={dark} toggleDark={() => setDark(!dark)} openMenu={() => setMenu(true)} />

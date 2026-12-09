@@ -70,6 +70,7 @@ def test_research_returns_the_answer_and_what_the_llm_was_given(monkeypatch, sig
     assert calls == [("How does 4-bit quantization work?", "user-1:t1")]
     assert response.json() == {
         "answer": STATE["answer"],
+        "suggested_query": "",
         "papers": [{"arxiv_id": "2610.13767v1", "title": "DualQuant", "abstract": "We quantize LLMs to 4 bits.",
                     "url": "https://arxiv.org/abs/2610.13767v1", "rank": 1, "authors": ["A. Author"],
                     "publish_date": "2026-10-15", "categories": ["cs.LG"]}],
@@ -78,6 +79,18 @@ def test_research_returns_the_answer_and_what_the_llm_was_given(monkeypatch, sig
                               "rank": 1, "url": "https://arxiv.org/abs/2610.29544v1", "authors": ["B. Author", "C. Author"],
                               "publish_date": "2026-10-29", "categories": ["cs.CL"]}],
     }
+
+
+def test_research_returns_a_suggested_query(monkeypatch, signed_in) -> None:
+    def run(query, thread_id=None):
+        return {**STATE, "suggested_query": "What causes hallucination in large language models?"}
+
+    fake_agent(monkeypatch, run)
+
+    response = client.post("/api/research", json={"query": "AI stuff"})
+
+    assert response.status_code == 200
+    assert response.json()["suggested_query"] == "What causes hallucination in large language models?"
 
 
 def test_research_rejects_blank_query(signed_in) -> None:
