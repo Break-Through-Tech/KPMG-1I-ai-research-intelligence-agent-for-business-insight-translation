@@ -3,8 +3,10 @@
 import threading
 import time
 
+import pytest
 from fastapi.testclient import TestClient
 
+from api.auth import require_kpmg_user
 from api.main import app
 from api.routes import research as research_route
 from src.agent import GenerationError
@@ -12,6 +14,13 @@ from src.retrieval import RetrievalError
 
 
 client = TestClient(app)
+
+
+@pytest.fixture
+def signed_in():
+    app.dependency_overrides[require_kpmg_user] = lambda: {"uid": "user-1", "email_verified": True}
+    yield
+    app.dependency_overrides.pop(require_kpmg_user, None)
 
 PAPER = {"arxiv_id": "2610.13767v1", "title": "DualQuant", "abstract": "We quantize LLMs to 4 bits.",
          "score": 0.8, "rank": 1, "authors": ["A. Author"], "publish_date": "2026-10-15", "categories": ["cs.LG"]}
@@ -36,7 +45,14 @@ def test_health() -> None:
     assert response.json() == {"status": "ok"}
 
 
-def test_research_returns_the_answer_and_what_the_llm_was_given(monkeypatch) -> None:
+def test_research_requires_sign_in() -> None:
+    response = client.post("/api/research", json={"query": "What is AI governance?"})
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Please sign in."
+
+
+def test_research_returns_the_answer_and_what_the_llm_was_given(monkeypatch, signed_in) -> None:
     calls = []
 
     def run(query, thread_id=None):
@@ -51,7 +67,7 @@ def test_research_returns_the_answer_and_what_the_llm_was_given(monkeypatch) -> 
     )
 
     assert response.status_code == 200
-    assert calls == [("How does 4-bit quantization work?", "t1")]
+    assert calls == [("How does 4-bit quantization work?", "user-1:t1")]
     assert response.json() == {
         "answer": STATE["answer"],
         "papers": [{"arxiv_id": "2610.13767v1", "title": "DualQuant", "abstract": "We quantize LLMs to 4 bits.",
@@ -64,13 +80,13 @@ def test_research_returns_the_answer_and_what_the_llm_was_given(monkeypatch) -> 
     }
 
 
-def test_research_rejects_blank_query() -> None:
+def test_research_rejects_blank_query(signed_in) -> None:
     response = client.post("/api/research", json={"query": "   "})
 
     assert response.status_code == 422
 
 
-def test_search_failure_is_a_503(monkeypatch) -> None:
+def test_search_failure_is_a_503(monkeypatch, signed_in) -> None:
     def fail(_query, thread_id=None):
         raise RetrievalError("Couldn't reach Qdrant")
 
@@ -82,7 +98,7 @@ def test_search_failure_is_a_503(monkeypatch) -> None:
     assert "paper search failed" in response.json()["detail"]
 
 
-def test_llm_failure_is_a_502(monkeypatch) -> None:
+def test_llm_failure_is_a_502(monkeypatch, signed_in) -> None:
     def fail(_query, thread_id=None):
         raise GenerationError("connection refused")
 
