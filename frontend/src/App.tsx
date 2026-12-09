@@ -1673,6 +1673,7 @@ const research = async (q: string) => {
     // would make the backend run a qwen2.5:7b follow-up check before every question after the first.
     const data = await runResearch(q);
     setResearchData(data);
+    if (data.suggested_query) setView("home");
   } catch (error) {
     console.error("Research request failed:", error);
     setResearchError(error instanceof Error ? error.message : "Research request failed.");
@@ -1701,6 +1702,19 @@ const research = async (q: string) => {
       />
       {menu && <div className="sidebar-overlay" onClick={() => setMenu(false)} />}
       <div className="app-main">
+          {researchData?.suggested_query && !progress && (
+          <div style={{ position: "fixed", bottom: 24, right: 24, zIndex: 50, background: "white",
+            border: "1px solid #ddd", borderRadius: 12, padding: 20, width: 340,
+            boxShadow: "0 8px 24px rgba(0,0,0,0.15)" }}>
+            <p style={{ margin: 0, fontWeight: 600 }}>Did you mean:</p>
+            <p style={{ margin: "8px 0 16px" }}>{researchData.suggested_query}</p>
+            <button onClick={() => research(researchData.suggested_query!)}>Use this question</button>
+            <button style={{ marginLeft: 8 }}
+              onClick={() => setResearchData({ ...researchData, suggested_query: "" })}>
+              Dismiss
+            </button>
+          </div>
+        )}
         <Topbar dark={dark} toggleDark={() => setDark(!dark)} openMenu={() => setMenu(true)} />
         {view === "home" && <Home research={research} openPaper={openPaper} />}
         {view === "results" &&
