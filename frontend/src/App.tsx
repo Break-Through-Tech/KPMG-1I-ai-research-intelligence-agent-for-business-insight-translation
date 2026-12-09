@@ -407,7 +407,7 @@ function Topbar({
         >
           <Icon name={dark ? "sun" : "moon"} />
         </button>
-                <button className="model-select" onClick={() => signOut(fbAuth)}>
+        <button className="model-select" onClick={() => fbAuth && signOut(fbAuth)}>
           Sign out
         </button>
       </div>
@@ -947,19 +947,8 @@ function Results({
                 </li>
               </ul>
             </div>
-            <div className="confidence-row">
-              <div>
-                {data?.confidence && (
-                  <span className="confidence-badge">
-                    <i /> {data.confidence}
-                  </span>
-                )}
-                <span>Based on {selectedSourceCount} selected sources</span>
-              </div>
-              <div>
-                <span>Top relevance</span>
-                <strong>{topRelevance}%</strong>
-              </div>
+            <div className="insight-sources">
+              Based on {resultPapers.length} papers and {resultPassages.length} passages
             </div>
           </section>
           <div className="evidence-heading">
@@ -1653,7 +1642,6 @@ export default function App() {
   const [progress, setProgress] = useState(false);
   const [researchData, setResearchData] = useState<ResearchResponse | null>(null);
   const [researchError, setResearchError] = useState<string | null>(null);
-  const [threadId] = useState(() => crypto.randomUUID());
   const [previousView, setPreviousView] = useState<View>("results");
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);

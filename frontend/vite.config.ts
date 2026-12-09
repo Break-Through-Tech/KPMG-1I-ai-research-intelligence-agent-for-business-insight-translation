@@ -12,6 +12,8 @@ export default defineConfig(({ mode }) => {
   const emitSourcemaps = mode === "development";
 
   return {
+    // Repo-root .env, same file the API reads, so VITE_FIREBASE_* works under `make dev`.
+    envDir: path.resolve(__dirname, ".."),
     base: process.env.FIGMA_PUBLIC_URL ? `${process.env.FIGMA_PUBLIC_URL}/` : "/",
     build: {
       sourcemap: emitSourcemaps ? "inline" : false,

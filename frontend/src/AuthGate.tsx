@@ -52,16 +52,19 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const [form, setForm] = useState({ first: "", last: "", email: "", password: "" });
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const auth = fbAuth;
 
-  useEffect(
-    () =>
-      onAuthStateChanged(fbAuth, (u) => {
-        setUser(u);
-        setVerified(!!u?.emailVerified);
-        setReady(true);
-      }),
-    [],
-  );
+  useEffect(() => {
+    if (!auth) {
+      setReady(true);
+      return;
+    }
+    return onAuthStateChanged(auth, (u) => {
+      setUser(u);
+      setVerified(!!u?.emailVerified);
+      setReady(true);
+    });
+  }, [auth]);
 
   const run = async (fn: () => Promise<void>) => {
     setMsg("");
@@ -78,23 +81,25 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     run(async () => {
+      if (!auth) return;
       const email = form.email.trim();
       if (mode === "signup") {
-        const cred = await createUserWithEmailAndPassword(fbAuth, email, form.password);
+        const cred = await createUserWithEmailAndPassword(auth, email, form.password);
         await updateProfile(cred.user, {
           displayName: `${form.first.trim()} ${form.last.trim()}`,
         });
         await sendEmailVerification(cred.user);
         setMsg("Verification link sent. Check your inbox and spam folder.");
       } else {
-        await signInWithEmailAndPassword(fbAuth, email, form.password);
+        await signInWithEmailAndPassword(auth, email, form.password);
       }
     });
   };
 
   const checkVerified = () =>
     run(async () => {
-      const current = fbAuth.currentUser;
+      if (!auth) return;
+      const current = auth.currentUser;
       if (!current) return;
       await current.reload();
       await current.getIdToken(true); // refresh so the API sees email_verified = true
@@ -105,12 +110,23 @@ export default function AuthGate({ children }: { children: ReactNode }) {
 
   const resend = () =>
     run(async () => {
-      if (!fbAuth.currentUser) return;
-      await sendEmailVerification(fbAuth.currentUser);
+      if (!auth?.currentUser) return;
+      await sendEmailVerification(auth.currentUser);
       setMsg("Link resent. Check your inbox and spam folder.");
     });
 
   if (!ready) return null;
+  if (!auth) {
+    return (
+      <AuthShell>
+        <h2>Sign-in is not configured</h2>
+        <p>
+          Add the Firebase values from <code>.env.example</code> to the repository <code>.env</code>{" "}
+          file, then restart the app.
+        </p>
+      </AuthShell>
+    );
+  }
   if (user && verified) return <>{children}</>;
 
   if (user) {
@@ -127,7 +143,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         <button type="button" className="auth-secondary" disabled={busy} onClick={resend}>
           Resend link
         </button>
-        <button type="button" className="auth-secondary" onClick={() => signOut(fbAuth)}>
+        <button type="button" className="auth-secondary" onClick={() => auth && signOut(auth)}>
           Use a different account
         </button>
         {msg && <p className="auth-message">{msg}</p>}
