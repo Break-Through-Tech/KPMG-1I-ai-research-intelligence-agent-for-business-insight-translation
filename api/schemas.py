@@ -32,3 +32,4 @@ class ResearchResponse(BaseModel):
     papers: list[dict[str, Any]] = Field(default_factory=list)
     # paper_id (arXiv ID), title, section_title, chunk_text, chunk_index, score, rank, url
     retrieved_chunks: list[dict[str, Any]] = Field(default_factory=list)
+    suggested_query: str = ""

@@ -59,6 +59,7 @@ def research(
     papers, chunks = hits_in_context(state)
     return ResearchResponse(
         answer=state["answer"],
+        suggested_query=state.get("suggested_query", ""),
         papers=[
             {"arxiv_id": hit["arxiv_id"], "title": hit["title"], "abstract": hit["abstract"],
              "url": _arxiv_url(hit["arxiv_id"]), "rank": hit["rank"], **_metadata(hit)}
