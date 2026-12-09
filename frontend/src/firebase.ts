@@ -1,5 +1,7 @@
 import { initializeApp } from "firebase/app";
 import { getAuth, type Auth } from "firebase/auth";
+import { getFirestore } from "firebase/firestore";
+import { connectFirebaseEmulators, emulatorConfig } from "./firebaseEmulators";
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -9,10 +11,18 @@ const firebaseConfig = {
 };
 
 // Missing settings must not crash the page. AuthGate explains what to add.
-export const fbAuth: Auth | null =
-  firebaseConfig.apiKey &&
+const app = __USE_FIREBASE_EMULATORS__
+  ? initializeApp(emulatorConfig)
+  : firebaseConfig.apiKey &&
   firebaseConfig.authDomain &&
   firebaseConfig.projectId &&
   firebaseConfig.appId
-    ? getAuth(initializeApp(firebaseConfig))
+    ? initializeApp(firebaseConfig)
     : null;
+
+export const fbAuth: Auth | null = app ? getAuth(app) : null;
+export const fbFirestore = app ? getFirestore(app) : null;
+
+if (__USE_FIREBASE_EMULATORS__ && fbAuth && fbFirestore) {
+  connectFirebaseEmulators(fbAuth, fbFirestore);
+}

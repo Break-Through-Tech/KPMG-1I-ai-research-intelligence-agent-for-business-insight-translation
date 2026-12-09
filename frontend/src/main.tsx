@@ -7,7 +7,7 @@ import "./index.css";
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <AuthGate>
-      <App />
+      {(user) => <App key={user.uid} uid={user.uid} />}
     </AuthGate>
   </React.StrictMode>,
 );

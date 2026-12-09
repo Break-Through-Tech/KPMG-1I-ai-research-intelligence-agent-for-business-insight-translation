@@ -1360,6 +1360,9 @@
 .icon-text-button.saved {
   color: var(--blue);
 }
+.bookmark-control .icon-text-button.saved svg {
+  fill: currentColor;
+}
 .secondary-button {
   height: 29px;
   padding: 0 10px;
@@ -2770,4 +2773,113 @@
   background: transparent;
   color: var(--text);
   border: 1px solid var(--border);
+}
+.paper-title-button {
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.paper-title-button:hover {
+  text-decoration: underline;
+}
+
+.bookmark-control {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
+.bookmark-control button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.bookmark-control .icon-text-button,
+.paper-footer > div:has(> .bookmark-control) > .secondary-button,
+.live-paper-workspace .workspace-actions > .secondary-button {
+  height: 30px;
+  padding: 0 8px;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.bookmark-control .icon-text-button svg,
+.paper-footer > div:has(> .bookmark-control) > .secondary-button svg,
+.live-paper-workspace .workspace-actions > .secondary-button svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.paper-footer > div:has(> .bookmark-control),
+.live-paper-workspace .workspace-actions {
+  align-items: flex-start;
+}
+
+.bookmark-error {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.saved-research {
+  height: auto;
+  min-height: calc(100vh - 58px);
+  padding: clamp(16px, 4vw, 40px);
+}
+
+.saved-research > * {
+  width: 100%;
+  max-width: 900px;
+  margin-inline: auto;
+}
+
+.saved-research h1,
+.live-paper-details h1 {
+  color: var(--navy);
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.saved-research > div > .secondary-button,
+.live-paper-details h2 {
+  margin-top: 12px;
+}
+
+.saved-research .paper-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.saved-research .paper-footer > div:last-child {
+  align-items: flex-start;
+  justify-content: flex-end;
+  margin: 0;
+}
+
+.live-paper-workspace {
+  height: auto;
+  min-height: calc(100vh - 58px);
+}
+
+.live-paper-workspace .workspace-toolbar {
+  height: auto;
+  min-height: 52px;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-block: 8px;
+}
+
+.live-paper-workspace > .bookmark-error,
+.live-paper-details {
+  margin: 16px auto;
+  width: min(900px, calc(100% - 32px));
+}
+
+.live-paper-details {
+  padding: clamp(16px, 4vw, 36px);
+  overflow-wrap: anywhere;
 }
