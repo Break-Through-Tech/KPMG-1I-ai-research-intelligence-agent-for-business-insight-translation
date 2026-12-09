@@ -2740,3 +2740,34 @@
 .auth-card .auth-secondary { background: none; color: var(--blue, #00338d); }
 .auth-card .auth-secondary:hover:not(:disabled) { background: none; text-decoration: underline; }
 .auth-message { color: var(--blue, #00338d); }
+.suggest-popup {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 50;
+  width: min(340px, calc(100vw - 32px));
+  padding: 20px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+}
+.suggest-popup p:first-child { font-weight: 600; }
+.suggest-popup p + p { margin-top: 8px; margin-bottom: 16px; line-height: 1.45; }
+.suggest-actions { display: flex; gap: 8px; }
+.suggest-popup button {
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+.suggest-popup button.suggest-dismiss {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+}

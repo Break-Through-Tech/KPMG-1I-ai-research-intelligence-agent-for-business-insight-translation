@@ -42,7 +42,7 @@ export async function runResearch(
   query: string,
   threadId?: string
 ): Promise<ResearchResponse> {
-  const user = fbAuth.currentUser;
+  const user = fbAuth?.currentUser;
   if (!user) throw new Error("You are signed out. Please sign in again.");
   const token = await user.getIdToken(); // refreshes automatically when expired
 
