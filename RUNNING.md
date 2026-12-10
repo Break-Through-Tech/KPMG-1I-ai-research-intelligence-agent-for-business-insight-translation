@@ -1,7 +1,8 @@
 # Running the Project
 
-Everything runs locally: the papers live in a local Qdrant database (`qdrant_data/`), the embedding models run
-in Python, and the LLM runs in Ollama. Run all commands from the repository root.
+The research stack runs locally: papers live in a local Qdrant database (`qdrant_data/`), embedding models run
+in Python, and the LLM runs in Ollama. Sign-in and Saved Research use Firebase or the local emulators.
+Run all commands from the repository root.
 
 ## Requirements
 
@@ -174,3 +175,45 @@ new papers the same way `make ingest` does.
 
 Leave `QDRANT_URL` unset to use the local `qdrant_data/`. Set `QDRANT_URL` (and `QDRANT_API_KEY` for Qdrant
 Cloud) to use a Qdrant server instead; every command picks it up.
+
+## Saved Research and Firestore
+
+Bookmarks use the existing Firebase web app and verified email sign-in. The frontend settings must
+be available to Vite in the repository-root environment. The backend uses the matching
+`FIREBASE_PROJECT_ID` and may need local Google Application Default Credentials to initialize the
+Firebase Admin Auth client for live token verification. Bookmark reads and writes go directly from
+the browser to Firestore and require no Admin credentials in the browser.
+
+### Local emulator
+
+With the Firebase CLI and Java 21 or newer available, run these in separate terminals from the repo root.
+
+```bash
+firebase emulators:start --only auth,firestore --project demo-research
+VITE_USE_FIREBASE_EMULATORS=true npm --prefix frontend run dev -- --port 5173
+```
+
+The flag applies only to the dev server. It switches both SDKs to loopback emulators under a demo
+project ID. Use `127.0.0.1:5173`, make two email/password accounts, and open each verification link
+printed by the Auth emulator before selecting **I've verified, continue**. To use the real local
+research backend with emulator sign-in, start it with the matching demo project and Auth emulator.
+
+```bash
+FIREBASE_PROJECT_ID=demo-research FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 \
+  ./venv/bin/python -m uvicorn api.main:app --port 8000
+```
+
+Save a paper from results, open its workspace via the result title, and check that Saved Research
+and the sidebar count agree. Reload or sign out and sign back in, then confirm the paper persists.
+Use a second account to confirm an independent list, then remove the paper in the first account
+and reload. Emulator data lasts for the emulator session unless explicitly exported.
+
+### Before enabling bookmarks in the shared Firebase project
+
+A project maintainer must confirm that the default Firestore database exists in Native mode and
+review the currently deployed rules. The checked-in `firestore.rules` is a standalone ruleset for
+local testing. If the shared database already has rules, integrate the bookmark match into the
+existing ruleset and review overlapping grants before publishing. Publishing requires Firebase
+Security Rules deployment permission. Provisioning, if needed, requires Firestore database creation
+permission. Once approved, verify with two real verified accounts that create, list, and delete
+work for each owner and that cross-account access is rejected.

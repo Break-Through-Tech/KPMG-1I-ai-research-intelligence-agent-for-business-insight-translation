@@ -44,7 +44,7 @@ function AuthShell({ children }: { children: ReactNode }) {
   );
 }
 
-export default function AuthGate({ children }: { children: ReactNode }) {
+export default function AuthGate({ children }: { children: (user: User) => ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [verified, setVerified] = useState(false);
   const [ready, setReady] = useState(false);
@@ -127,7 +127,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
       </AuthShell>
     );
   }
-  if (user && verified) return <>{children}</>;
+  if (user && verified) return <>{children(user)}</>;
 
   if (user) {
     return (

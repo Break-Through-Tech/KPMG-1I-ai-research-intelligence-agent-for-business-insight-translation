@@ -1,6 +1,10 @@
 venv/
 .DS_Store
 .env
+.env.*
+!.env.example
+firebase-debug.log
+firestore-debug.log
 __pycache__/
 __pycache__/
 qdrant_data/

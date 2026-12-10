@@ -1,4 +1,4 @@
-import { defineConfig, type HtmlTagDescriptor, type Plugin } from "vite";
+import { defineConfig, loadEnv, type HtmlTagDescriptor, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import fs from "node:fs";
@@ -7,13 +7,22 @@ import path from "node:path";
 import siteConfiguration from "./.figma/make/site.json";
 
 // Vite config — https://vitejs.dev/config/
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode, isPreview }) => {
+  const envDir = path.resolve(__dirname, "..");
+  const useFirebaseEmulators =
+    command === "serve" &&
+    !isPreview &&
+    loadEnv(mode, envDir, "VITE_USE_FIREBASE_EMULATORS").VITE_USE_FIREBASE_EMULATORS === "true";
+
   // .figma/make/deploy-preview passes `--mode development` for cached-preview builds.
   const emitSourcemaps = mode === "development";
 
   return {
     // Repo-root .env, same file the API reads, so VITE_FIREBASE_* works under `make dev`.
-    envDir: path.resolve(__dirname, ".."),
+    envDir,
+    define: {
+      __USE_FIREBASE_EMULATORS__: JSON.stringify(useFirebaseEmulators),
+    },
     base: process.env.FIGMA_PUBLIC_URL ? `${process.env.FIGMA_PUBLIC_URL}/` : "/",
     build: {
       sourcemap: emitSourcemaps ? "inline" : false,

@@ -1,3 +1,5 @@
+import { useBookmarks, type Bookmarks } from "./bookmarks/useBookmarks";
+import { bookmarkKey, canonicalArxivId } from "./bookmarks/paperId";
 import { FormEvent, ReactNode, useEffect, useRef, useState } from "react";
 import kpmgBlueLogo from "./assets/kpmg-logo-blue.svg";
 import kpmgWhiteLogo from "./assets/kpmg-logo-white.svg";
@@ -6,7 +8,7 @@ import { runResearch, type ResearchResponse } from "./api/research";
 import { signOut } from "firebase/auth";
 import { fbAuth } from "./firebase";
 
-type View = "home" | "results" | "latest" | "trends" | "focus" | "paper" | "about";
+type View = "home" | "results" | "latest" | "trends" | "focus" | "paper" | "about" | "saved";
 type Vote = "up" | "down" | null;
 
 const Icon = ({ name, size = 18 }: { name: string; size?: number }) => {
@@ -292,6 +294,7 @@ function Sidebar({
   close,
   collapsed,
   toggleCollapsed,
+  bookmarkCount,
 }: {
   view: View;
   setView: (v: View) => void;
@@ -299,6 +302,7 @@ function Sidebar({
   close: () => void;
   collapsed: boolean;
   toggleCollapsed: () => void;
+  bookmarkCount?: number;
 }) {
   const go = (v: View) => {
     setView(v);
@@ -343,38 +347,20 @@ function Sidebar({
           </button>
         ))}
       </nav>
-      {/* Not connected to anything yet: no research history, saved items, system status or user accounts.
       <div className="nav-label nav-label-spaced">Your workspace</div>
       <nav>
         <button
-          onClick={() => go("results")}
-          data-tooltip="Recent Research"
-          aria-label="Recent Research"
+          className={view === "saved" ? "active" : ""}
+          aria-current={view === "saved" ? "page" : undefined}
+          onClick={() => go("saved")}
+          data-tooltip="Saved Research"
+          aria-label={bookmarkCount == null ? "Saved Research" : `Saved Research, ${bookmarkCount} bookmarks`}
         >
-          <Icon name="clock" size={17} />
-          <span className="nav-text">Recent Research</span>
-        </button>
-        <button data-tooltip="Saved Research" aria-label="Saved Research">
           <Icon name="bookmark" size={17} />
           <span className="nav-text">Saved Research</span>
-          <span className="nav-count">4</span>
+          {bookmarkCount != null && <span className="nav-count">{bookmarkCount}</span>}
         </button>
       </nav>
-      <div className="sidebar-bottom">
-        <button data-tooltip="System Info" aria-label="System Info">
-          <Icon name="info" size={17} />
-          <span className="nav-text">System Info</span>
-          <span className="status-dot" />
-        </button>
-        <div className="user" data-tooltip="Alex Chen · KPMG Advisory">
-          <div className="avatar">AC</div>
-          <div className="user-details">
-            <strong>Alex Chen</strong>
-            <small>KPMG Advisory</small>
-          </div>
-        </div>
-      </div>
-      */}
     </aside>
   );
 }
@@ -729,16 +715,54 @@ function VoteButtons() {
   );
 }
 
+function BookmarkButton({
+  paper,
+  bookmarks,
+  removeLabel = false,
+}: {
+  paper: Paper;
+  bookmarks: Bookmarks;
+  removeLabel?: boolean;
+}) {
+  const arxivId = canonicalArxivId(paper.arxivId);
+  const key = bookmarkKey(arxivId);
+  if (!arxivId || !key) return null;
+  const saved = bookmarks.keys.has(key);
+  const write = bookmarks.writes[key];
+  return (
+    <div className="bookmark-control">
+      <button
+        type="button"
+        className={`icon-text-button ${saved ? "saved" : ""}`}
+        aria-pressed={removeLabel ? undefined : saved}
+        disabled={bookmarks.loading || Boolean(bookmarks.error) || write?.saving !== undefined}
+        onClick={() => void bookmarks.change({ ...paper, arxivId }, !removeLabel && !saved)}
+      >
+        <Icon name="bookmark" size={15} />
+        {write?.saving !== undefined
+          ? (write.saving ? "Saving…" : "Removing…")
+          : removeLabel ? "Remove" : saved ? "Saved" : "Save"}
+      </button>
+      {write?.error && <span className="bookmark-error" role="alert">{write.error}</span>}
+    </div>
+  );
+}
+
 function PaperCard({
   paper,
   openPaper,
   compact = false,
+  bookmarks,
+  bookmarkPaper = paper,
+  savedPage = false,
 }: {
   paper: Paper;
   openPaper: () => void;
   compact?: boolean;
+  bookmarks?: Bookmarks;
+  bookmarkPaper?: Paper;
+  savedPage?: boolean;
 }) {
-  const [saved, setSaved] = useState(false);
   return (
     <article className={`paper-card ${compact ? "paper-compact" : ""}`}>
       <div className="paper-card-body">
@@ -755,7 +779,7 @@ function PaperCard({
               </div>
             )}
           </div>
-          <h3 onClick={openPaper}>{paper.title}</h3>
+          <h3><button type="button" className="paper-title-button" onClick={openPaper}>{paper.title}</button></h3>
           <p className="paper-meta">
             {paper.authors} <span /> {paper.date} <span /> {paper.source}
           </p>
@@ -770,27 +794,19 @@ function PaperCard({
         </div>
       </div>
       <footer className="paper-footer">
+        <div>{!savedPage && <VoteButtons />}</div>
         <div>
-          <VoteButtons />
-        </div>
-        <div>
-          <button
-            className={`icon-text-button ${saved ? "saved" : ""}`}
-            onClick={() => setSaved(!saved)}
-          >
-            <Icon name="bookmark" size={15} />
-            {saved ? "Saved" : "Save"}
-          </button>
+          {bookmarks && <BookmarkButton paper={bookmarkPaper} bookmarks={bookmarks} removeLabel={savedPage} />}
           <button
             className="secondary-button"
             onClick={
-              paper.arxivId
+              !savedPage && canonicalArxivId(paper.arxivId)
                 ? () => window.open(`https://arxiv.org/abs/${paper.arxivId}`, "_blank", "noopener,noreferrer")
                 : openPaper
             }
           >
             {compact ? "Preview" : "View paper"}
-            <Icon name="external" size={14} />
+            {!savedPage && <Icon name="external" size={14} />}
           </button>
         </div>
       </footer>
@@ -837,15 +853,18 @@ function Results({
   error,
   back,
   openPaper,
+  bookmarks,
 }: {
   query: string;
   data: ResearchResponse | null;
   error?: string | null;
   back: () => void;
-  openPaper: () => void;
+  openPaper: (paper: Paper) => void;
+  bookmarks: Bookmarks;
 }) {
   const resultPapers = papersFromResearch(data);
   const resultPassages = passagesFromResearch(data);
+  const rankedById = new Map(resultPapers.map((paper) => [canonicalArxivId(paper.arxivId), paper]));
   // Markdown shortcut references link bare [P1] markers and leave inline links intact.
   const paperReferences = (data?.papers ?? [])
     .map((paper) => `[P${paper.rank}]: ${paper.url}`)
@@ -957,9 +976,14 @@ function Results({
               <p>Ranked by how closely each paper's title and abstract match your question</p>
             </div>
           </div>
+          {bookmarks.error && (
+            <div className="bookmark-error" role="alert">
+              {bookmarks.error} <button className="secondary-button" onClick={bookmarks.retry}>Try again</button>
+            </div>
+          )}
           <div className="papers">
             {resultPapers.map((p, index) => (
-              <PaperCard key={p.label ?? index} paper={p} openPaper={openPaper} />
+              <PaperCard key={p.label ?? index} paper={p} openPaper={() => openPaper(p)} bookmarks={bookmarks} />
             ))}
           </div>
           {resultPassages.length > 0 && (
@@ -971,9 +995,23 @@ function Results({
                 </div>
               </div>
               <div className="papers">
-                {resultPassages.map((p, index) => (
-                  <PaperCard key={p.label ?? index} paper={p} openPaper={openPaper} />
-                ))}
+                {resultPassages.map((passage, index) => {
+                  const id = canonicalArxivId(passage.arxivId);
+                  const paper = (id && rankedById.get(id)) || {
+                    ...passage,
+                    category: "Research paper",
+                    abstract: "",
+                  };
+                  return (
+                    <PaperCard
+                      key={passage.label ?? index}
+                      paper={passage}
+                      bookmarkPaper={paper}
+                      openPaper={() => openPaper(paper)}
+                      bookmarks={bookmarks}
+                    />
+                  );
+                })}
               </div>
             </>
           )}
@@ -1631,7 +1669,90 @@ function PaperWorkspace({ back }: { back: () => void }) {
   );
 }
 
-export default function App() {
+function SavedResearch({
+  bookmarks,
+  openPaper,
+  explore,
+}: {
+  bookmarks: Bookmarks;
+  openPaper: (paper: Paper) => void;
+  explore: () => void;
+}) {
+  return (
+    <main className="paper-workspace saved-research">
+      <div className="evidence-heading"><h1>Saved Research</h1></div>
+      {bookmarks.loading ? (
+        <p role="status">Loading saved research…</p>
+      ) : bookmarks.error ? (
+        <div role="alert">
+          <p>{bookmarks.error}</p>
+          <button className="secondary-button" onClick={bookmarks.retry}>Try again</button>
+        </div>
+      ) : bookmarks.papers.length ? (
+        <div className="papers">
+          {bookmarks.papers.map((saved) => {
+            const paper: Paper = { ...saved, source: saved.arxivId, quote: "" };
+            return (
+              <PaperCard
+                key={saved.arxivId}
+                paper={paper}
+                openPaper={() => openPaper(paper)}
+                bookmarks={bookmarks}
+                savedPage
+              />
+            );
+          })}
+        </div>
+      ) : (
+        <div>
+          <p>You haven’t saved any papers yet.</p>
+          <button className="secondary-button" onClick={explore}>Explore research</button>
+        </div>
+      )}
+    </main>
+  );
+}
+
+function LivePaperWorkspace({
+  paper, back, fromSaved, bookmarks,
+}: {
+  paper: Paper;
+  back: () => void;
+  fromSaved: boolean;
+  bookmarks: Bookmarks;
+}) {
+  return (
+    <main className="paper-workspace live-paper-workspace">
+      <div className="workspace-toolbar">
+        <button className="back-link" onClick={back}>
+          <Icon name="back" size={16} />
+          {fromSaved ? "Back to Saved Research" : "Back to evidence"}
+        </button>
+        <div className="workspace-actions">
+          <BookmarkButton paper={paper} bookmarks={bookmarks} />
+          <a className="secondary-button" href={`https://arxiv.org/abs/${paper.arxivId}`} target="_blank" rel="noopener noreferrer">
+            View on arXiv <Icon name="external" size={14} />
+          </a>
+        </div>
+      </div>
+      {bookmarks.error && (
+        <div className="bookmark-error" role="alert">
+          {bookmarks.error} <button className="secondary-button" onClick={bookmarks.retry}>Try again</button>
+        </div>
+      )}
+      <article className="paper-card live-paper-details">
+        <span className="category-badge">{paper.category}</span>
+        <h1>{paper.title}</h1>
+        <p className="paper-meta">{paper.authors} <span /> {paper.date}</p>
+        {paper.abstract && <><h2>Abstract</h2><p>{paper.abstract}</p></>}
+      </article>
+    </main>
+  );
+}
+
+export default function App({ uid }: { uid: string }) {
+  const bookmarks = useBookmarks(uid);
+  const [activePaper, setActivePaper] = useState<Paper>();
   const [view, setView] = useState<View>("home");
   const [dark, setDark] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -1669,7 +1790,8 @@ const research = async (q: string) => {
     setProgress(false);
   }
 };
-  const openPaper = () => {
+  const openPaper = (paper?: Paper) => {
+    setActivePaper(paper);
     setPreviousView(view);
     setView("paper");
   };
@@ -1678,7 +1800,8 @@ const research = async (q: string) => {
       className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""} ${menu ? "nav-open" : ""}`}
     >
       <Sidebar
-        view={view}
+        view={view === "paper" && previousView === "saved" ? "saved" : view}
+        bookmarkCount={bookmarks.loading || bookmarks.error ? undefined : bookmarks.papers.length}
         setView={(v) => {
           setProgress(false);
           setView(v);
@@ -1709,7 +1832,7 @@ const research = async (q: string) => {
           </div>
         )}
         <Topbar dark={dark} toggleDark={() => setDark(!dark)} openMenu={() => setMenu(true)} />
-        {view === "home" && <Home research={research} openPaper={openPaper} />}
+        {view === "home" && <Home research={research} openPaper={() => openPaper()} />}
         {view === "results" &&
           (progress ? (
             <Progress query={query} />
@@ -1719,13 +1842,19 @@ const research = async (q: string) => {
             data={researchData} 
             error={researchError}
             back={() => setView("home")} 
-            openPaper={openPaper} />
+            openPaper={openPaper}
+            bookmarks={bookmarks} />
           ))}
-        {view === "latest" && <Latest openPaper={openPaper} />}
+        {view === "latest" && <Latest openPaper={() => openPaper()} />}
         {view === "trends" && <Trends />}
         {view === "focus" && <Focus research={research} />}
         {view === "about" && <About startResearch={() => setView("home")} />}
-        {view === "paper" && <PaperWorkspace back={() => setView(previousView)} />}
+        {view === "saved" && <SavedResearch bookmarks={bookmarks} openPaper={openPaper} explore={() => setView("home")} />}
+        {view === "paper" && (activePaper && canonicalArxivId(activePaper.arxivId) ? (
+          <LivePaperWorkspace paper={activePaper} back={() => setView(previousView)} fromSaved={previousView === "saved"} bookmarks={bookmarks} />
+        ) : (
+          <PaperWorkspace back={() => setView(previousView)} />
+        ))}
       </div>
     </div>
   );

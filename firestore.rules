@@ -1,0 +1,30 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function ownsBookmarks(uid) {
+      return request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.email_verified == true;
+    }
+
+    function validBookmark(paperKey) {
+      let paper = request.resource.data;
+      let fields = ['arxivId', 'title', 'authors', 'date', 'category', 'abstract', 'savedAt'];
+      return paper.keys().hasAll(fields) && paper.keys().hasOnly(fields)
+        && paper.arxivId is string
+        && paper.arxivId.matches('([0-9]{4}[.][0-9]{4,5}|[a-z][a-z0-9.-]*/[0-9]{7})')
+        && paperKey == paper.arxivId.replace('/', ':')
+        && paper.title is string && paper.title.size() > 0 && paper.title.size() <= 500
+        && paper.authors is string && paper.authors.size() <= 500
+        && paper.date is string && paper.date.size() <= 80
+        && paper.category is string && paper.category.size() <= 200
+        && paper.abstract is string && paper.abstract.size() <= 20000
+        && paper.savedAt == request.time;
+    }
+
+    match /users/{uid}/bookmarks/{paperKey} {
+      allow get, list, delete: if ownsBookmarks(uid);
+      allow create: if ownsBookmarks(uid) && validBookmark(paperKey);
+    }
+  }
+}
