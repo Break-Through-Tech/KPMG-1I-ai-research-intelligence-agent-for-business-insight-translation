@@ -64,6 +64,10 @@ You should see about 96 points in `papers_high_level` and about 3,600 in `paper_
 
 ## 3. Run the app
 
+For a local recording, run `make demo` and open `http://127.0.0.1:5173/`. This launch opens the research page directly and preselects ChatGPT. Put your OpenAI API key in `.env` for live answers. Stop any existing dev servers first so the demo can use ports 5173 and 8000.
+
+### Standard sign-in flow
+
 Start Ollama for the default local setup, or configure ChatGPT above. Then run:
 
 ```bash

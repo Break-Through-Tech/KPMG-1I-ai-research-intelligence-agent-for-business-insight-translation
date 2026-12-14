@@ -6,7 +6,7 @@ import kpmgWhiteLogo from "./assets/kpmg-logo-white.svg";
 import Markdown from "react-markdown";
 import { runResearch, type ResearchProvider, type ResearchResponse } from "./api/research";
 import { signOut } from "firebase/auth";
-import { fbAuth } from "./firebase";
+import { demoMode, fbAuth } from "./firebase";
 
 type View = "home" | "results" | "latest" | "trends" | "focus" | "paper" | "about" | "saved";
 type Vote = "up" | "down" | null;
@@ -347,20 +347,24 @@ function Sidebar({
           </button>
         ))}
       </nav>
-      <div className="nav-label nav-label-spaced">Your workspace</div>
-      <nav>
-        <button
-          className={view === "saved" ? "active" : ""}
-          aria-current={view === "saved" ? "page" : undefined}
-          onClick={() => go("saved")}
-          data-tooltip="Saved Research"
-          aria-label={bookmarkCount == null ? "Saved Research" : `Saved Research, ${bookmarkCount} bookmarks`}
-        >
-          <Icon name="bookmark" size={17} />
-          <span className="nav-text">Saved Research</span>
-          {bookmarkCount != null && <span className="nav-count">{bookmarkCount}</span>}
-        </button>
-      </nav>
+      {!demoMode && (
+        <>
+          <div className="nav-label nav-label-spaced">Your workspace</div>
+          <nav>
+            <button
+              className={view === "saved" ? "active" : ""}
+              aria-current={view === "saved" ? "page" : undefined}
+              onClick={() => go("saved")}
+              data-tooltip="Saved Research"
+              aria-label={bookmarkCount == null ? "Saved Research" : `Saved Research, ${bookmarkCount} bookmarks`}
+            >
+              <Icon name="bookmark" size={17} />
+              <span className="nav-text">Saved Research</span>
+              {bookmarkCount != null && <span className="nav-count">{bookmarkCount}</span>}
+            </button>
+          </nav>
+        </>
+      )}
     </aside>
   );
 }
@@ -407,9 +411,11 @@ function Topbar({
         >
           <Icon name={dark ? "sun" : "moon"} />
         </button>
-        <button className="model-select" onClick={() => fbAuth && signOut(fbAuth)}>
-          Sign out
-        </button>
+        {!demoMode && (
+          <button className="model-select" onClick={() => fbAuth && signOut(fbAuth)}>
+            Sign out
+          </button>
+        )}
       </div>
     </header>
   );
@@ -740,7 +746,7 @@ function BookmarkButton({
 }) {
   const arxivId = canonicalArxivId(paper.arxivId);
   const key = bookmarkKey(arxivId);
-  if (!arxivId || !key) return null;
+  if (demoMode || !arxivId || !key) return null;
   const saved = bookmarks.keys.has(key);
   const write = bookmarks.writes[key];
   return (
@@ -990,7 +996,7 @@ function Results({
               <p>Ranked by how closely each paper's title and abstract match your question</p>
             </div>
           </div>
-          {bookmarks.error && (
+          {!demoMode && bookmarks.error && (
             <div className="bookmark-error" role="alert">
               {bookmarks.error} <button className="secondary-button" onClick={bookmarks.retry}>Try again</button>
             </div>
@@ -1749,7 +1755,7 @@ function LivePaperWorkspace({
           </a>
         </div>
       </div>
-      {bookmarks.error && (
+      {!demoMode && bookmarks.error && (
         <div className="bookmark-error" role="alert">
           {bookmarks.error} <button className="secondary-button" onClick={bookmarks.retry}>Try again</button>
         </div>
@@ -1775,7 +1781,7 @@ export default function App({ uid }: { uid: string }) {
   );
   const [query, setQuery] = useState(suggestions[1]);
   const [progress, setProgress] = useState(false);
-  const [provider, setProvider] = useState<ResearchProvider>("ollama");
+  const [provider, setProvider] = useState<ResearchProvider>(demoMode ? "openai" : "ollama");
   const [researchData, setResearchData] = useState<ResearchResponse | null>(null);
   const [researchError, setResearchError] = useState<string | null>(null);
   const [previousView, setPreviousView] = useState<View>("results");

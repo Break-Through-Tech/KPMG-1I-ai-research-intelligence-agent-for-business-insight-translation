@@ -97,6 +97,22 @@ jupyter notebook
 
 ---
 
+## Record a local demo without signing in
+
+1. Follow the dependency and paper-index setup in [RUNNING.md](RUNNING.md).
+2. Set `OPENAI_API_KEY=` in the repository-root `.env` file using your OpenAI API key.
+3. Run `make demo` from the repository root and open [http://127.0.0.1:5173/](http://127.0.0.1:5173/).
+
+The demo opens directly to the research screen with **ChatGPT** selected. Submit a question to generate a live answer and show the supporting papers.
+
+> How does retrieval-augmented generation improve the accuracy of LLM answers, and where does it still fall short?
+
+For a second example, ask “What methods reduce the memory footprint of LLMs during inference?” This question returned four papers in the local demo.
+
+Use `make dev` for the standard Firebase sign-in flow. Both servers launched by `make demo` listen on localhost.
+
+---
+
 ## 🏗️ **Project Overview**
 
 ### Break Through Tech AI Program

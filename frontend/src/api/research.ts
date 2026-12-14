@@ -1,4 +1,4 @@
-import { fbAuth } from "../firebase";
+import { demoMode, fbAuth } from "../firebase";
 export type RetrievedChunk = {
   score?: number;
   paper_id?: string;
@@ -46,8 +46,8 @@ export async function runResearch(
   provider: ResearchProvider = "ollama",
 ): Promise<ResearchResponse> {
   const user = fbAuth?.currentUser;
-  if (!user) throw new Error("You are signed out. Please sign in again.");
-  const token = await user.getIdToken(); // refreshes automatically when expired
+  if (!demoMode && !user) throw new Error("You are signed out. Please sign in again.");
+  const token = await user?.getIdToken(); // refreshes automatically when expired
 
   const deadline = AbortSignal.timeout(provider === "ollama" ? 300_000 : 75_000);
   const response = await fetch("/api/research", {
@@ -55,7 +55,7 @@ export async function runResearch(
     signal: deadline,
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify({
       query,
