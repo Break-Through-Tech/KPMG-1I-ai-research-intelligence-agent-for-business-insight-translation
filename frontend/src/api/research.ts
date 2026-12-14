@@ -38,16 +38,21 @@ export type ResearchResponse = {
   suggested_query?: string;
 };
 
+export type ResearchProvider = "ollama" | "gemini" | "openai";
+
 export async function runResearch(
   query: string,
-  threadId?: string
+  threadId?: string,
+  provider: ResearchProvider = "ollama",
 ): Promise<ResearchResponse> {
   const user = fbAuth?.currentUser;
   if (!user) throw new Error("You are signed out. Please sign in again.");
   const token = await user.getIdToken(); // refreshes automatically when expired
 
+  const deadline = AbortSignal.timeout(provider === "ollama" ? 300_000 : 75_000);
   const response = await fetch("/api/research", {
     method: "POST",
+    signal: deadline,
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
@@ -56,7 +61,13 @@ export async function runResearch(
       query,
       thread_id: threadId,
       focus_areas: [],
+      provider,
     }),
+  }).catch((error) => {
+    if (deadline.aborted) {
+      throw new Error("The research request timed out. Try again or switch models.");
+    }
+    throw error;
   });
 
   if (!response.ok) {

@@ -55,8 +55,8 @@ def test_research_requires_sign_in() -> None:
 def test_research_returns_the_answer_and_what_the_llm_was_given(monkeypatch, signed_in) -> None:
     calls = []
 
-    def run(query, thread_id=None):
-        calls.append((query, thread_id))
+    def run(query, thread_id=None, *, provider="ollama"):
+        calls.append((query, thread_id, provider))
         return STATE
 
     fake_agent(monkeypatch, run)
@@ -67,7 +67,7 @@ def test_research_returns_the_answer_and_what_the_llm_was_given(monkeypatch, sig
     )
 
     assert response.status_code == 200
-    assert calls == [("How does 4-bit quantization work?", "user-1:t1")]
+    assert calls == [("How does 4-bit quantization work?", "user-1:t1", "ollama")]
     assert response.json() == {
         "answer": STATE["answer"],
         "suggested_query": "",
@@ -82,7 +82,7 @@ def test_research_returns_the_answer_and_what_the_llm_was_given(monkeypatch, sig
 
 
 def test_research_returns_a_suggested_query(monkeypatch, signed_in) -> None:
-    def run(query, thread_id=None):
+    def run(query, thread_id=None, *, provider="ollama"):
         return {**STATE, "suggested_query": "What causes hallucination in large language models?"}
 
     fake_agent(monkeypatch, run)
@@ -99,8 +99,22 @@ def test_research_rejects_blank_query(signed_in) -> None:
     assert response.status_code == 422
 
 
+def test_research_honors_selected_provider(monkeypatch, signed_in) -> None:
+    providers = []
+
+    def run(query, thread_id=None, *, provider):
+        providers.append(provider)
+        return STATE
+
+    fake_agent(monkeypatch, run)
+    assert client.post("/api/research", json={"query": "AI governance?", "provider": "gemini"}).status_code == 200
+    assert client.post("/api/research", json={"query": "AI governance?", "provider": "anthropic"}).status_code == 422
+    assert client.post("/api/research", json={"query": "AI governance?", "provider": "openai"}).status_code == 200
+    assert providers == ["gemini", "openai"]
+
+
 def test_search_failure_is_a_503(monkeypatch, signed_in) -> None:
-    def fail(_query, thread_id=None):
+    def fail(_query, thread_id=None, *, provider="ollama"):
         raise RetrievalError("Couldn't reach Qdrant")
 
     fake_agent(monkeypatch, fail)
@@ -112,7 +126,7 @@ def test_search_failure_is_a_503(monkeypatch, signed_in) -> None:
 
 
 def test_llm_failure_is_a_502(monkeypatch, signed_in) -> None:
-    def fail(_query, thread_id=None):
+    def fail(_query, thread_id=None, *, provider="ollama"):
         raise GenerationError("connection refused")
 
     fake_agent(monkeypatch, fail)
@@ -128,7 +142,7 @@ def test_questions_are_answered_one_at_a_time(monkeypatch) -> None:
 
     running, overlaps = [], []
 
-    def slow_agent(query, thread_id=None):
+    def slow_agent(query, thread_id=None, *, provider="ollama"):
         running.append(query)
         overlaps.append(len(running))
         time.sleep(0.05)

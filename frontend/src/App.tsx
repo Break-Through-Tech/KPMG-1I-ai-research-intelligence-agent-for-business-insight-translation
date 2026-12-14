@@ -4,7 +4,7 @@ import { FormEvent, ReactNode, useEffect, useRef, useState } from "react";
 import kpmgBlueLogo from "./assets/kpmg-logo-blue.svg";
 import kpmgWhiteLogo from "./assets/kpmg-logo-white.svg";
 import Markdown from "react-markdown";
-import { runResearch, type ResearchResponse } from "./api/research";
+import { runResearch, type ResearchProvider, type ResearchResponse } from "./api/research";
 import { signOut } from "firebase/auth";
 import { fbAuth } from "./firebase";
 
@@ -369,10 +369,14 @@ function Topbar({
   dark,
   toggleDark,
   openMenu,
+  provider,
+  setProvider,
 }: {
   dark: boolean;
   toggleDark: () => void;
   openMenu: () => void;
+  provider: ResearchProvider;
+  setProvider: (provider: ResearchProvider) => void;
 }) {
   return (
     <header className="topbar">
@@ -383,9 +387,19 @@ function Topbar({
         <span>Research Intelligence</span>
       </div>
       <div className="top-actions">
-        <button className="model-select">
-          <span className="model-dot" /> Research model <Icon name="down" size={14} />
-        </button>
+        <label className="model-picker">
+          <span>Research model</span>
+          <select
+            className="model-select"
+            value={provider}
+            onChange={(event) => setProvider(event.target.value as ResearchProvider)}
+          >
+            <option value="ollama">Ollama</option>
+            <option value="openai">ChatGPT</option>
+            <option value="gemini" disabled>Gemini (planned, ~20 s)</option>
+            <option value="claude" disabled>Claude (planned, ~15 s)</option>
+          </select>
+        </label>
         <button
           className="icon-button"
           onClick={toggleDark}
@@ -1761,6 +1775,7 @@ export default function App({ uid }: { uid: string }) {
   );
   const [query, setQuery] = useState(suggestions[1]);
   const [progress, setProgress] = useState(false);
+  const [provider, setProvider] = useState<ResearchProvider>("ollama");
   const [researchData, setResearchData] = useState<ResearchResponse | null>(null);
   const [researchError, setResearchError] = useState<string | null>(null);
   const [previousView, setPreviousView] = useState<View>("results");
@@ -1778,9 +1793,8 @@ const research = async (q: string) => {
   setView("results");
 
   try {
-    // No thread_id: the UI has no follow-up input yet, so each question starts a new thread. Sharing one
-    // would make the backend run a qwen2.5:7b follow-up check before every question after the first.
-    const data = await runResearch(q);
+    // Each question starts a new thread while the UI has no follow-up input.
+    const data = await runResearch(q, undefined, provider);
     setResearchData(data);
     if (data.suggested_query) setView("home");
   } catch (error) {
@@ -1831,7 +1845,13 @@ const research = async (q: string) => {
             </div>
           </div>
         )}
-        <Topbar dark={dark} toggleDark={() => setDark(!dark)} openMenu={() => setMenu(true)} />
+        <Topbar
+          dark={dark}
+          toggleDark={() => setDark(!dark)}
+          openMenu={() => setMenu(true)}
+          provider={provider}
+          setProvider={setProvider}
+        />
         {view === "home" && <Home research={research} openPaper={() => openPaper()} />}
         {view === "results" &&
           (progress ? (

@@ -14,13 +14,13 @@ router = APIRouter()
 _agent_lock = threading.Lock()
 
 
-def run_agent(query: str, thread_id: Optional[str] = None) -> dict[str, Any]:
+def run_agent(query: str, thread_id: Optional[str] = None, *, provider: str = "ollama") -> dict[str, Any]:
     """Lazy import so API health/tests do not load the agent's models at import time."""
 
     from src.agent import run_agent as backend_run_agent
 
     with _agent_lock:
-        return backend_run_agent(query, thread_id=thread_id)
+        return backend_run_agent(query, thread_id=thread_id, provider=provider)
 
 
 def hits_in_context(state: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -42,19 +42,27 @@ def research(
     request: ResearchRequest, user: dict[str, Any] = Depends(require_kpmg_user)
 ) -> ResearchResponse:
     # thread_id keeps conversation history across questions; focus_areas are accepted but unused.
-    from src.agent import GenerationError
+    from src.agent import GenerationError, ModelConfigurationError
     from src.retrieval import RetrievalError
 
     try:
         # Prefix with the user's id so one user can never read or continue another user's conversation.
         thread_id = f"{user['uid']}:{request.thread_id}" if request.thread_id else None
-        state = run_agent(request.query, thread_id=thread_id)
+        state = run_agent(request.query, thread_id=thread_id, provider=request.provider)
+    except ModelConfigurationError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
     except RetrievalError as error:
-        raise HTTPException(status_code=503, detail="The paper search failed. Is the vector store loaded?") from error
-    except GenerationError as error:
         raise HTTPException(
-            status_code=502, detail="The LLM couldn't answer. Is Ollama running with qwen2.5:7b?"
+            status_code=503,
+            detail="The paper search failed. Check that the vector store is loaded and indexing has finished.",
         ) from error
+    except GenerationError as error:
+        detail = {
+            "gemini": "Gemini couldn't answer. Check the server's Gemini API key, model, and quota in Google AI Studio.",
+            "openai": "ChatGPT couldn't answer. Check the server's OpenAI API key, model access, and API credits.",
+            "ollama": "Ollama couldn't answer. Check that Ollama is running and the local models are installed.",
+        }[request.provider]
+        raise HTTPException(status_code=502, detail=detail) from error
 
     papers, chunks = hits_in_context(state)
     return ResearchResponse(

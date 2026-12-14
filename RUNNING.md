@@ -1,16 +1,16 @@
 # Running the Project
 
-The research stack runs locally: papers live in a local Qdrant database (`qdrant_data/`), embedding models run
-in Python, and the LLM runs in Ollama. Sign-in and Saved Research use Firebase or the local emulators.
+By default, papers live in local Qdrant, embeddings run in Python, and generation runs in Ollama.
+ChatGPT is available as a hosted alternative. Sign-in and Saved Research use Firebase or local emulators.
 Run all commands from the repository root.
 
 ## Requirements
 
 - **Python 3.10+** (developed on 3.12)
 - **Node.js 20.19+ or 22.12+** (for the Vite frontend)
-- **[Ollama](https://ollama.com)**
+- **[Ollama](https://ollama.com)** for local generation, or an OpenAI API key for hosted generation
 - About **8 GB of free disk** (the LLM is 4.7 GB, the embedding models about 650 MB) and **16 GB of RAM**
-  recommended; the LLM alone uses 6–8 GB while answering.
+  recommended if running the optional 7B Ollama model.
 
 ## 1. Set up
 
@@ -24,9 +24,17 @@ pip install -r requirements.txt
 cd frontend && npm install && cd ..
 
 # LLM
-ollama pull qwen2.5:7b
-ollama pull qwen2.5:1.5b   # question validation before search
+ollama pull qwen2.5:1.5b   # default for answers and question validation
 ```
+
+### Switch to ChatGPT in the web app
+
+Fill in `OPENAI_API_KEY=` in the repository-root `.env` file or set it in the backend environment.
+Restart the API and select **ChatGPT** in the **Research model** menu.
+The default model is GPT-6 Luna. Set `OPENAI_MODEL` to override it.
+
+Gemini and Claude appear as disabled menu placeholders with target response times of 20 seconds and 15 seconds, respectively.
+The Gemini backend can be used directly with `provider: "gemini"` and a server-side `GEMINI_API_KEY`.
 
 ## 2. Load the papers
 
@@ -56,7 +64,7 @@ You should see about 96 points in `papers_high_level` and about 3,600 in `paper_
 
 ## 3. Run the app
 
-Make sure Ollama is running (open the Ollama app, or run `ollama serve`), then:
+Start Ollama for the default local setup, or configure ChatGPT above. Then run:
 
 ```bash
 make dev
@@ -100,7 +108,7 @@ With the same `thread_id`, the agent remembers the last 3 turns in local `chat_m
 - **Needs different papers** ("What about in healthcare?", "Are there other papers?"): searches again. Asking for
   *other* papers excludes ones already shown.
 
-Unclear or off-topic questions are checked with `qwen2.5:1.5b` before search ("Did you mean…?").
+The configured provider checks unclear or off-topic questions before search ("Did you mean…?"). The default Ollama validator uses `qwen2.5:1.5b`.
 
 ```python
 from src.agent import run_agent

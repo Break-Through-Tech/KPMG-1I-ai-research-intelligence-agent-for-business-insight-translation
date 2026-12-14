@@ -22,9 +22,13 @@ from dataclasses import asdict, replace
 from functools import cache, partial
 from typing import Any, Optional, TypedDict
 
+from google.genai.errors import ServerError
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import Runnable
+from langchain_core.language_models import BaseChatModel
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_ollama import ChatOllama
+from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
@@ -42,15 +46,16 @@ from src.followup import (
     suggest_follow_ups,
 )
 from src.prompts import answer_prompt
-from src.retrieval import ChunkHit, PaperHit, search_chunks, search_papers
+from src.retrieval import ChunkHit, PaperHit, RetrievalError, search_chunks, search_papers
 from src.vector_store import get_client
 
-LLM_MODEL = "qwen2.5:7b"
+LLM_MODEL = os.getenv("OLLAMA_MODEL", "").strip() or "qwen2.5:1.5b"
 VALIDATION_MODEL = "qwen2.5:1.5b"
 # Hugging Face copy of the tokenizer qwen2.5:7b uses, so the budget counts the tokens the LLM actually reads.
 LLM_TOKENIZER = "Qwen/Qwen2.5-7B-Instruct"
 # Ollama's default context is much smaller than what qwen2.5 supports, and anything past it is silently dropped.
-LLM_CONTEXT_TOKENS = 32768
+LLM_CONTEXT_TOKENS = 8192
+OLLAMA_MAX_ANSWER_TOKENS = 384
 # Answers have run 330-780 tokens; the cap only stops a runaway generation, which has reached 27,000 tokens.
 MAX_ANSWER_TOKENS = 1024
 # Ollama unloads a model after 5 idle minutes by default, and reloading qwen2.5:7b takes about 4 s.
@@ -69,6 +74,10 @@ NOT_AI_ANSWER = (
 
 class GenerationError(RuntimeError):
     """The LLM failed or returned no answer."""
+
+
+class ModelConfigurationError(GenerationError):
+    """The selected provider is missing required server settings."""
 
 
 class QuestionCheck(BaseModel):
@@ -195,24 +204,25 @@ def fit_to_budget(
     return papers, chunks
 
 
-def check_question(question: str) -> QuestionCheck | None:
+def check_question(question: str, *, llm: BaseChatModel | None = None) -> QuestionCheck | None:
     """Ask the small model whether the question is usable. None means the check failed."""
     try:
-        return (validation_prompt | get_validator_llm().with_structured_output(QuestionCheck)).invoke(
+        return (validation_prompt | (llm or get_validator_llm()).with_structured_output(QuestionCheck)).invoke(
             {"question": question}
         )
     except Exception:
         return None
 
 
-def decide_follow_up(inputs: dict) -> FollowUpDecision | None:
-    structured = get_llm().with_structured_output(FollowUpDecision, include_raw=True)
+def decide_follow_up(inputs: dict, *, llm: BaseChatModel | None = None) -> FollowUpDecision | None:
+    structured = (llm or get_llm()).with_structured_output(FollowUpDecision, include_raw=True)
     return (follow_up_prompt | structured).invoke(inputs)["parsed"]
 
 
-def contextualize_query(state: AgentState) -> dict:
+def contextualize_query(state: AgentState, *, llm: BaseChatModel | None = None) -> dict:
     """Rewrite a follow-up as a standalone question and pick same_papers vs new_search."""
-    plan = plan_follow_up(state["original_query"], state.get("history", []), decide_follow_up)
+    decide = partial(decide_follow_up, llm=llm) if llm is not None else decide_follow_up
+    plan = plan_follow_up(state["original_query"], state.get("history", []), decide)
     return {
         "query": plan.standalone_query,
         "route": plan.route,
@@ -240,13 +250,14 @@ def reuse_evidence(state: AgentState) -> dict:
     return {"paper_hits": papers, "chunk_hits": chunks, "is_valid": True}
 
 
-def validate_question(state: AgentState) -> dict:
+def validate_question(state: AgentState, *, llm: BaseChatModel | None = None) -> dict:
     """Same behaviour as main: reject off-topic or unclear questions before search.
 
     Unclear AI questions get a "Did you mean" message and stop; the clearer wording is
     not substituted automatically. If the checker fails, the question is let through.
     """
-    result = check_question(state["query"])
+    check = partial(check_question, llm=llm) if llm is not None else check_question
+    result = check(state["query"])
 
     if result is None:
         return {"is_valid": True, "suggested_query": ""}
@@ -321,10 +332,15 @@ def generate_answer(state: AgentState, llm: Runnable) -> dict:
     try:
         message = (answer_prompt | llm).invoke({"question": state["query"], "context": state["context"]})
     except Exception as error:
+        logger.warning(
+            "%s answer failed (%s, status %s)",
+            type(llm).__name__, type(error).__name__, getattr(error, "code", None),
+        )
         raise GenerationError(f"The LLM couldn't generate an answer: {error}") from error
-    if not message.content.strip():
+    answer = message.text
+    if not answer.strip():
         raise GenerationError("The LLM returned an empty answer")
-    return {"answer": message.content}
+    return {"answer": answer}
 
 
 def _papers_for_followup(paper_hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -368,17 +384,50 @@ def remember_turn(state: AgentState) -> dict:
     }
 
 
-def get_llm() -> ChatOllama:
+def _gemini_model(model: str, *, timeout: float) -> ChatGoogleGenerativeAI:
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        raise ModelConfigurationError("Set GEMINI_API_KEY in the server environment or the project's .env file.")
+    return ChatGoogleGenerativeAI(
+        model=model,
+        api_key=api_key,
+        vertexai=False,
+        max_output_tokens=MAX_ANSWER_TOKENS,
+        max_retries=1,
+        timeout=timeout,
+        thinking_level=(
+            "minimal" if model.removeprefix("models/") == "gemini-3.5-flash-lite"
+            else "low" if model.removeprefix("models/").startswith("gemini-3") else None
+        ),
+    )
+
+
+def _openai_model(*, timeout: float) -> ChatOpenAI:
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        raise ModelConfigurationError("Set OPENAI_API_KEY in the server environment or the project's .env file.")
+    return ChatOpenAI(
+        model=os.getenv("OPENAI_MODEL", "").strip() or "gpt-6-luna",
+        api_key=api_key,
+        use_responses_api=True,
+        store=False,
+        max_tokens=MAX_ANSWER_TOKENS,
+        max_retries=1,
+        timeout=timeout,
+    )
+
+
+def get_llm() -> BaseChatModel:
     return ChatOllama(
         model=LLM_MODEL,
         temperature=0,
         num_ctx=LLM_CONTEXT_TOKENS,
-        num_predict=MAX_ANSWER_TOKENS,
+        num_predict=OLLAMA_MAX_ANSWER_TOKENS,
         keep_alive=OLLAMA_KEEP_ALIVE,
     )
 
 
-def get_validator_llm() -> ChatOllama:
+def get_validator_llm() -> BaseChatModel:
     return ChatOllama(model=VALIDATION_MODEL, temperature=0, keep_alive=OLLAMA_KEEP_ALIVE)
 
 
@@ -424,15 +473,21 @@ def _timed(name: str, node: Callable[[AgentState], dict]) -> Callable[[AgentStat
     return run
 
 
-def build_graph(client: QdrantClient, llm: Runnable, checkpointer: SqliteSaver | None = None):
+def build_graph(
+    client: QdrantClient,
+    llm: Runnable,
+    checkpointer: SqliteSaver | None = None,
+    *,
+    routing_llm: BaseChatModel | None = None,
+):
     """Both searches share one client: local Qdrant allows only one client per storage folder."""
     graph = StateGraph(AgentState)
 
     def add_node(name: str, node: Callable[[AgentState], dict]):
         graph.add_node(name, _timed(name, node))
 
-    add_node("contextualize_query", contextualize_query)
-    add_node("validate_question", validate_question)
+    add_node("contextualize_query", partial(contextualize_query, llm=routing_llm))
+    add_node("validate_question", partial(validate_question, llm=routing_llm))
     add_node("reuse_evidence", reuse_evidence)
     add_node("begin_search", begin_search)
     add_node("retrieve_papers", partial(retrieve_papers, client=client))
@@ -457,7 +512,7 @@ def build_graph(client: QdrantClient, llm: Runnable, checkpointer: SqliteSaver |
     return graph.compile(checkpointer=checkpointer)
 
 
-def run_agent(query: str, thread_id: Optional[str] = None) -> AgentState:
+def run_agent(query: str, thread_id: Optional[str] = None, *, provider: str = "ollama") -> AgentState:
     """Answer one question. Pass the same thread_id to ask follow-ups.
 
     Raises ValueError for a blank query, RetrievalError if Qdrant fails, GenerationError if the LLM fails.
@@ -467,10 +522,30 @@ def run_agent(query: str, thread_id: Optional[str] = None) -> AgentState:
         raise ValueError("The question is blank")
     if thread_id is None:
         thread_id = str(uuid.uuid4())
+    routing_model = None
+    answer_model: Runnable
+    if provider == "openai":
+        routing_model = _openai_model(timeout=7)
+        answer_model = _openai_model(timeout=20)
+    elif provider == "gemini":
+        configured_model = os.getenv("GEMINI_MODEL", "").strip()
+        model = configured_model or "gemini-3.5-flash-lite"
+        routing_model = _gemini_model(model, timeout=7)
+        answer_model = _gemini_model(model, timeout=20)
+        if not configured_model:
+            answer_model = answer_model.with_fallbacks(
+                [_gemini_model("gemini-3.6-flash", timeout=20)],
+                exceptions_to_handle=(ServerError,),
+            )
+    else:
+        answer_model = get_llm()
     started = time.perf_counter()
-    client = get_client()
     try:
-        result = build_graph(client, get_llm(), get_checkpointer()).invoke(
+        client = get_client()
+    except (OSError, RuntimeError) as error:
+        raise RetrievalError(f"Couldn't open Qdrant: {error}") from error
+    try:
+        result = build_graph(client, answer_model, get_checkpointer(), routing_llm=routing_model).invoke(
             _initial_state(query),
             {"configurable": {"thread_id": thread_id}},
         )
