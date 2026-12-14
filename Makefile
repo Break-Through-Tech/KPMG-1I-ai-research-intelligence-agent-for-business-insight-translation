@@ -4,7 +4,7 @@ PAPER ?= tests/fixtures/arxiv_html/dualquant_2610.13767v1.html
 # research question for `make search` / `make agent`; leave empty to type questions one after another
 Q ?=
 
-.PHONY: ingest ingest-force agent dev ui test test-parse test-chunk test-embed test-store test-ingest test-retrieval test-agent parse chunk embed store search search-explain
+.PHONY: ingest ingest-force agent dev demo ui test test-parse test-chunk test-embed test-store test-ingest test-retrieval test-agent parse chunk embed store search search-explain
 
 # Stores the papers in data/corpus_ids.txt that aren't in Qdrant yet (QDRANT_URL if set, else ./qdrant_data).
 # -u: print each line immediately, even when piped into tee
@@ -25,6 +25,14 @@ dev:
 	$(PYTHON) -m uvicorn api.main:app --reload --port 8000 & \
 	npm --prefix frontend run dev -- --port 5173 & \
 	wait
+
+# Local recording mode. Both servers listen only on loopback.
+demo:
+	@$(PYTHON) -m scripts.run_demo & backend_pid=$$!; \
+	trap 'kill "$$backend_pid" 2>/dev/null' EXIT; \
+	trap 'exit 130' INT; \
+	trap 'exit 143' TERM; \
+	VITE_LOCAL_DEMO=true npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173
 
 ui:
 	$(PYTHON) -m streamlit run app.py

@@ -3,6 +3,10 @@ import { getAuth, type Auth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { connectFirebaseEmulators, emulatorConfig } from "./firebaseEmulators";
 
+export const demoMode = import.meta.env.DEV &&
+  import.meta.env.VITE_LOCAL_DEMO === "true" &&
+  window.location.hostname === "127.0.0.1";
+
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
@@ -11,7 +15,7 @@ const firebaseConfig = {
 };
 
 // Missing settings must not crash the page. AuthGate explains what to add.
-const app = __USE_FIREBASE_EMULATORS__
+const app = demoMode ? null : __USE_FIREBASE_EMULATORS__
   ? initializeApp(emulatorConfig)
   : firebaseConfig.apiKey &&
   firebaseConfig.authDomain &&

@@ -1,6 +1,6 @@
 """Request and response models for the Stage 1 API bridge."""
 
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -10,6 +10,7 @@ class ResearchRequest(BaseModel):
 
     query: str = Field(..., min_length=1, description="AI research question")
     thread_id: Optional[str] = None
+    provider: Literal["ollama", "gemini", "openai"] = "ollama"
     focus_areas: list[str] = Field(
         default_factory=list,
         description="Prototype-only UI selections; not used for retrieval in Stage 1",

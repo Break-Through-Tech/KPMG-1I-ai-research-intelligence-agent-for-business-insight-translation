@@ -4,9 +4,9 @@ import { FormEvent, ReactNode, useEffect, useRef, useState } from "react";
 import kpmgBlueLogo from "./assets/kpmg-logo-blue.svg";
 import kpmgWhiteLogo from "./assets/kpmg-logo-white.svg";
 import Markdown from "react-markdown";
-import { runResearch, type ResearchResponse } from "./api/research";
+import { runResearch, type ResearchProvider, type ResearchResponse } from "./api/research";
 import { signOut } from "firebase/auth";
-import { fbAuth } from "./firebase";
+import { demoMode, fbAuth } from "./firebase";
 
 type View = "home" | "results" | "latest" | "trends" | "focus" | "paper" | "about" | "saved";
 type Vote = "up" | "down" | null;
@@ -347,20 +347,24 @@ function Sidebar({
           </button>
         ))}
       </nav>
-      <div className="nav-label nav-label-spaced">Your workspace</div>
-      <nav>
-        <button
-          className={view === "saved" ? "active" : ""}
-          aria-current={view === "saved" ? "page" : undefined}
-          onClick={() => go("saved")}
-          data-tooltip="Saved Research"
-          aria-label={bookmarkCount == null ? "Saved Research" : `Saved Research, ${bookmarkCount} bookmarks`}
-        >
-          <Icon name="bookmark" size={17} />
-          <span className="nav-text">Saved Research</span>
-          {bookmarkCount != null && <span className="nav-count">{bookmarkCount}</span>}
-        </button>
-      </nav>
+      {!demoMode && (
+        <>
+          <div className="nav-label nav-label-spaced">Your workspace</div>
+          <nav>
+            <button
+              className={view === "saved" ? "active" : ""}
+              aria-current={view === "saved" ? "page" : undefined}
+              onClick={() => go("saved")}
+              data-tooltip="Saved Research"
+              aria-label={bookmarkCount == null ? "Saved Research" : `Saved Research, ${bookmarkCount} bookmarks`}
+            >
+              <Icon name="bookmark" size={17} />
+              <span className="nav-text">Saved Research</span>
+              {bookmarkCount != null && <span className="nav-count">{bookmarkCount}</span>}
+            </button>
+          </nav>
+        </>
+      )}
     </aside>
   );
 }
@@ -369,10 +373,14 @@ function Topbar({
   dark,
   toggleDark,
   openMenu,
+  provider,
+  setProvider,
 }: {
   dark: boolean;
   toggleDark: () => void;
   openMenu: () => void;
+  provider: ResearchProvider;
+  setProvider: (provider: ResearchProvider) => void;
 }) {
   return (
     <header className="topbar">
@@ -383,9 +391,19 @@ function Topbar({
         <span>Research Intelligence</span>
       </div>
       <div className="top-actions">
-        <button className="model-select">
-          <span className="model-dot" /> Research model <Icon name="down" size={14} />
-        </button>
+        <label className="model-picker">
+          <span>Research model</span>
+          <select
+            className="model-select"
+            value={provider}
+            onChange={(event) => setProvider(event.target.value as ResearchProvider)}
+          >
+            <option value="ollama">Ollama</option>
+            <option value="openai">ChatGPT</option>
+            <option value="gemini" disabled>Gemini (planned, ~20 s)</option>
+            <option value="claude" disabled>Claude (planned, ~15 s)</option>
+          </select>
+        </label>
         <button
           className="icon-button"
           onClick={toggleDark}
@@ -393,9 +411,11 @@ function Topbar({
         >
           <Icon name={dark ? "sun" : "moon"} />
         </button>
-        <button className="model-select" onClick={() => fbAuth && signOut(fbAuth)}>
-          Sign out
-        </button>
+        {!demoMode && (
+          <button className="model-select" onClick={() => fbAuth && signOut(fbAuth)}>
+            Sign out
+          </button>
+        )}
       </div>
     </header>
   );
@@ -726,7 +746,7 @@ function BookmarkButton({
 }) {
   const arxivId = canonicalArxivId(paper.arxivId);
   const key = bookmarkKey(arxivId);
-  if (!arxivId || !key) return null;
+  if (demoMode || !arxivId || !key) return null;
   const saved = bookmarks.keys.has(key);
   const write = bookmarks.writes[key];
   return (
@@ -976,7 +996,7 @@ function Results({
               <p>Ranked by how closely each paper's title and abstract match your question</p>
             </div>
           </div>
-          {bookmarks.error && (
+          {!demoMode && bookmarks.error && (
             <div className="bookmark-error" role="alert">
               {bookmarks.error} <button className="secondary-button" onClick={bookmarks.retry}>Try again</button>
             </div>
@@ -1735,7 +1755,7 @@ function LivePaperWorkspace({
           </a>
         </div>
       </div>
-      {bookmarks.error && (
+      {!demoMode && bookmarks.error && (
         <div className="bookmark-error" role="alert">
           {bookmarks.error} <button className="secondary-button" onClick={bookmarks.retry}>Try again</button>
         </div>
@@ -1761,6 +1781,7 @@ export default function App({ uid }: { uid: string }) {
   );
   const [query, setQuery] = useState(suggestions[1]);
   const [progress, setProgress] = useState(false);
+  const [provider, setProvider] = useState<ResearchProvider>(demoMode ? "openai" : "ollama");
   const [researchData, setResearchData] = useState<ResearchResponse | null>(null);
   const [researchError, setResearchError] = useState<string | null>(null);
   const [previousView, setPreviousView] = useState<View>("results");
@@ -1778,9 +1799,8 @@ const research = async (q: string) => {
   setView("results");
 
   try {
-    // No thread_id: the UI has no follow-up input yet, so each question starts a new thread. Sharing one
-    // would make the backend run a qwen2.5:7b follow-up check before every question after the first.
-    const data = await runResearch(q);
+    // Each question starts a new thread while the UI has no follow-up input.
+    const data = await runResearch(q, undefined, provider);
     setResearchData(data);
     if (data.suggested_query) setView("home");
   } catch (error) {
@@ -1831,7 +1851,13 @@ const research = async (q: string) => {
             </div>
           </div>
         )}
-        <Topbar dark={dark} toggleDark={() => setDark(!dark)} openMenu={() => setMenu(true)} />
+        <Topbar
+          dark={dark}
+          toggleDark={() => setDark(!dark)}
+          openMenu={() => setMenu(true)}
+          provider={provider}
+          setProvider={setProvider}
+        />
         {view === "home" && <Home research={research} openPaper={() => openPaper()} />}
         {view === "results" &&
           (progress ? (
